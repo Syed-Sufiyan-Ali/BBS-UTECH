@@ -11,9 +11,18 @@ import android.location.Location
 import android.location.LocationListener
 import android.location.LocationManager
 import android.os.Bundle
+import android.os.CancellationSignal
 import android.os.Looper
 import androidx.core.content.ContextCompat
+import androidx.core.location.LocationManagerCompat
 import com.example.data.model.UserLocation
+import com.google.android.gms.location.FusedLocationProviderClient
+import com.google.android.gms.location.LocationCallback
+import com.google.android.gms.location.LocationRequest
+import com.google.android.gms.location.LocationResult
+import com.google.android.gms.location.LocationServices
+import com.google.android.gms.location.Priority
+import com.google.android.gms.tasks.CancellationTokenSource
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -24,6 +33,14 @@ class LocationHelper(private val context: Context) : LocationListener, SensorEve
     private val locationManager: LocationManager? by lazy {
         try {
             context.getSystemService(Context.LOCATION_SERVICE) as? LocationManager
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private val fusedLocationClient: FusedLocationProviderClient? by lazy {
+        try {
+            LocationServices.getFusedLocationProviderClient(context)
         } catch (_: Exception) {
             null
         }
@@ -49,6 +66,8 @@ class LocationHelper(private val context: Context) : LocationListener, SensorEve
 
     private var lastEmittedAzimuth = 0f
     private var lastSensorUpdateTime = 0L
+    private var currentFixTokenSource: CancellationTokenSource? = null
+    private var legacyCancellationSignal: CancellationSignal? = null
 
     private fun isPermissionGranted(): Boolean {
         return try {
@@ -72,12 +91,80 @@ class LocationHelper(private val context: Context) : LocationListener, SensorEve
     private val rotationMatrix = FloatArray(9)
     private val orientationAngles = FloatArray(3)
     private var isListeningToLocation = false
+    private var isListeningToFused = false
     private var isListeningToSensor = false
+
+    private val fusedCallback = object : LocationCallback() {
+        override fun onLocationResult(result: LocationResult) {
+            result.lastLocation?.let { applyRealLocation(it) }
+        }
+    }
+
+    private fun applyRealLocation(location: Location) {
+        _currentLocation.value = UserLocation(
+            latitude = location.latitude,
+            longitude = location.longitude,
+            isSimulated = false,
+            label = "Live GPS Location",
+            accuracyMeters = if (location.hasAccuracy()) location.accuracy else null
+        )
+        _isGpsActive.value = true
+    }
 
     fun checkHasPermission(): Boolean {
         val has = isPermissionGranted()
         _hasLocationPermission.value = has
         return has
+    }
+
+    @SuppressLint("MissingPermission")
+    fun requestFreshLocationFix() {
+        if (!checkHasPermission()) {
+            _isGpsActive.value = false
+            return
+        }
+
+        // 1. Try FusedLocationProviderClient active getCurrentLocation + lastLocation
+        try {
+            currentFixTokenSource?.cancel()
+            val cts = CancellationTokenSource()
+            currentFixTokenSource = cts
+            fusedLocationClient?.getCurrentLocation(Priority.PRIORITY_HIGH_ACCURACY, cts.token)
+                ?.addOnSuccessListener { loc ->
+                    if (loc != null) applyRealLocation(loc)
+                }
+            fusedLocationClient?.lastLocation
+                ?.addOnSuccessListener { loc ->
+                    if (loc != null && _currentLocation.value == null) {
+                        applyRealLocation(loc)
+                    }
+                }
+        } catch (_: Exception) { }
+
+        // 2. Also ask Android LocationManagerCompat for an immediate single fix across enabled providers
+        try {
+            val lm = locationManager ?: return
+            legacyCancellationSignal?.cancel()
+            val signal = CancellationSignal()
+            legacyCancellationSignal = signal
+            val provider = when {
+                try { lm.isProviderEnabled(LocationManager.GPS_PROVIDER) } catch (_: Exception) { false } ->
+                    LocationManager.GPS_PROVIDER
+                try { lm.isProviderEnabled(LocationManager.NETWORK_PROVIDER) } catch (_: Exception) { false } ->
+                    LocationManager.NETWORK_PROVIDER
+                else -> null
+            }
+            if (provider != null) {
+                LocationManagerCompat.getCurrentLocation(
+                    lm,
+                    provider,
+                    signal,
+                    ContextCompat.getMainExecutor(context)
+                ) { loc ->
+                    if (loc != null) applyRealLocation(loc)
+                }
+            }
+        } catch (_: Exception) { }
     }
 
     @SuppressLint("MissingPermission")
@@ -97,13 +184,25 @@ class LocationHelper(private val context: Context) : LocationListener, SensorEve
                 .maxByOrNull { it.time }
 
             if (best != null && _currentLocation.value == null) {
-                _currentLocation.value = UserLocation(
-                    latitude = best.latitude,
-                    longitude = best.longitude,
-                    isSimulated = false,
-                    label = "Live GPS Location",
-                    accuracyMeters = if (best.hasAccuracy()) best.accuracy else null
-                )
+                applyRealLocation(best)
+            }
+
+            requestFreshLocationFix()
+
+            if (!isListeningToFused) {
+                try {
+                    val req = LocationRequest.Builder(Priority.PRIORITY_HIGH_ACCURACY, 2000L)
+                        .setMinUpdateIntervalMillis(1000L)
+                        .setMinUpdateDistanceMeters(1f)
+                        .build()
+                    fusedLocationClient?.requestLocationUpdates(
+                        req,
+                        fusedCallback,
+                        Looper.getMainLooper()
+                    )
+                    isListeningToFused = true
+                    _isGpsActive.value = true
+                } catch (_: Exception) { }
             }
 
             if (!isListeningToLocation) {
@@ -145,6 +244,12 @@ class LocationHelper(private val context: Context) : LocationListener, SensorEve
 
     fun stopLocationUpdates() {
         try {
+            currentFixTokenSource?.cancel()
+            legacyCancellationSignal?.cancel()
+            if (isListeningToFused) {
+                fusedLocationClient?.removeLocationUpdates(fusedCallback)
+                isListeningToFused = false
+            }
             if (isListeningToLocation) {
                 locationManager?.removeUpdates(this)
                 isListeningToLocation = false
@@ -164,19 +269,13 @@ class LocationHelper(private val context: Context) : LocationListener, SensorEve
     fun switchToLiveGps() {
         if (checkHasPermission()) {
             startLocationUpdates()
+            requestFreshLocationFix()
         }
     }
 
     override fun onLocationChanged(location: Location) {
         try {
-            _currentLocation.value = UserLocation(
-                latitude = location.latitude,
-                longitude = location.longitude,
-                isSimulated = false,
-                label = "Live GPS Location",
-                accuracyMeters = if (location.hasAccuracy()) location.accuracy else null
-            )
-            _isGpsActive.value = true
+            applyRealLocation(location)
         } catch (_: Exception) { }
     }
 

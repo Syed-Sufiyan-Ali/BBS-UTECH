@@ -12,6 +12,7 @@ interface NavbarProps {
   activeTab: AppTab;
   onSelectTab: (tab: AppTab) => void;
   userLocation: UserLocation | null;
+  onRequestLiveGps?: () => void;
 }
 
 const NAV_ITEMS: { id: AppTab; label: string; shortLabel: string; icon: typeof Home }[] = [
@@ -21,7 +22,7 @@ const NAV_ITEMS: { id: AppTab; label: string; shortLabel: string; icon: typeof H
   { id: 'BUSES', label: 'Bus Timetables', shortLabel: 'Buses', icon: Bus },
 ];
 
-export function Navbar({ activeTab, onSelectTab, userLocation }: NavbarProps) {
+export function Navbar({ activeTab, onSelectTab, userLocation, onRequestLiveGps }: NavbarProps) {
   return (
     <>
       {/* Minimalist Warm-Nutty Top App Bar */}
@@ -90,12 +91,15 @@ export function Navbar({ activeTab, onSelectTab, userLocation }: NavbarProps) {
           {/* Live GPS Status Pill */}
           <button
             type="button"
-            onClick={() => onSelectTab('OUTDOOR_MAP')}
+            onClick={() => {
+              onRequestLiveGps?.();
+              onSelectTab('OUTDOOR_MAP');
+            }}
             className="nutty-btn hidden sm:flex items-center gap-2 rounded-full border border-[#CBE6D3] bg-[#E6F4EA] px-3.5 py-2 text-xs font-semibold text-[#137333] hover:bg-[#D7EFE0] cursor-pointer"
           >
             <Radio className="h-3.5 w-3.5 animate-pulse" />
             <span className="max-w-[180px] truncate">
-              {userLocation ? userLocation.label : 'GPS Standby'}
+              {userLocation ? userLocation.label : 'Locate My GPS'}
             </span>
           </button>
         </div>

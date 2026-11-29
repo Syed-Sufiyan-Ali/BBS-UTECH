@@ -237,6 +237,8 @@ fun OutdoorMapScreen(
     var isEngineReady by remember { mutableStateOf(false) }
     var webViewInstance by remember { mutableStateOf<WebView?>(null) }
     var hasAutoRequestedPermission by rememberSaveable { mutableStateOf(false) }
+    var hasAutoReachedUser by remember { mutableStateOf(false) }
+    var pendingReachOnGps by remember { mutableStateOf(false) }
 
     var isInsideBoundary by remember { mutableStateOf<Boolean?>(null) }
     var distanceFromBoundaryMeters by remember { mutableIntStateOf(0) }
@@ -286,7 +288,9 @@ fun OutdoorMapScreen(
     ) { grants ->
         val granted = grants.values.any { it }
         if (granted) {
+            pendingReachOnGps = true
             viewModel.locationHelper.startLocationUpdates()
+            viewModel.locationHelper.requestFreshLocationFix()
             webViewInstance?.evaluateJavascript("recenterOnUser();", null)
         } else {
             viewModel.locationHelper.checkHasPermission()
@@ -366,6 +370,14 @@ fun OutdoorMapScreen(
                     "updateUserLocation(${loc.latitude}, ${loc.longitude}, $acc);",
                     null
                 )
+                if (pendingReachOnGps) {
+                    pendingReachOnGps = false
+                    hasAutoReachedUser = true
+                    webViewInstance?.evaluateJavascript("recenterOnUser();", null)
+                } else if (!hasAutoReachedUser) {
+                    hasAutoReachedUser = true
+                    webViewInstance?.evaluateJavascript("reachUserLocationIfNear(true);", null)
+                }
             }
         }
     }
@@ -583,7 +595,26 @@ fun OutdoorMapScreen(
                                         isGpsActive && userLocation != null -> CampusEmeraldBorder
                                         else -> MistOutline
                                     }
-                                )
+                                ),
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(50))
+                                    .clickable {
+                                        if (!hasPermission) {
+                                            pendingReachOnGps = true
+                                            permissionLauncher.launch(
+                                                arrayOf(
+                                                    Manifest.permission.ACCESS_FINE_LOCATION,
+                                                    Manifest.permission.ACCESS_COARSE_LOCATION
+                                                )
+                                            )
+                                        } else {
+                                            pendingReachOnGps = true
+                                            viewModel.locationHelper.startLocationUpdates()
+                                            viewModel.locationHelper.requestFreshLocationFix()
+                                            webViewInstance?.evaluateJavascript("recenterOnUser();", null)
+                                        }
+                                    }
+                                    .testTag("gps_status_pill")
                             ) {
                                 Row(
                                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
@@ -1023,7 +1054,7 @@ fun OutdoorMapScreen(
                     modifier = Modifier.shadow(4.dp, RoundedCornerShape(50))
                 ) {
                     Text(
-                        text = "GPS is outside BBS-UTECH perimeter — map remains centered on campus.",
+                        text = "Located outside campus perimeter — routes approach via Main Gates.",
                         fontFamily = BodyFontFamily,
                         color = InkBlack,
                         fontSize = 12.sp,
@@ -1117,6 +1148,7 @@ fun OutdoorMapScreen(
                 testTag = "my_location_button"
             ) {
                 if (!hasPermission) {
+                    pendingReachOnGps = true
                     permissionLauncher.launch(
                         arrayOf(
                             Manifest.permission.ACCESS_FINE_LOCATION,
@@ -1124,7 +1156,9 @@ fun OutdoorMapScreen(
                         )
                     )
                 } else {
+                    pendingReachOnGps = true
                     viewModel.locationHelper.startLocationUpdates()
+                    viewModel.locationHelper.requestFreshLocationFix()
                     webViewInstance?.evaluateJavascript("recenterOnUser();", null)
                 }
             }

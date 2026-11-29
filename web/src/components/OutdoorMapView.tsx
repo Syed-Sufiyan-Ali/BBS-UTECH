@@ -42,7 +42,6 @@ import {
   FLOORS,
   NEW_COMPLEX_ZONE,
   OLD_COMPLEX_ZONE,
-  RESTRICT_BOUNDS,
 } from '../data/campusData';
 import type { GpsMode } from '../hooks/useGeolocation';
 import type { CampusPin, LatLng, UserLocation } from '../types/campus';
@@ -223,6 +222,10 @@ export function OutdoorMapView({
   const [mobileSheetExpanded, setMobileSheetExpanded] = useState<boolean>(true);
   const [showMobileDirectory, setShowMobileDirectory] = useState<boolean>(false);
   const hasNavTargetOnMountRef = useRef<boolean>(Boolean(navTargetPin));
+  const hasAutoReachedUserRef = useRef<boolean>(false);
+  const pendingReachUserRef = useRef<boolean>(false);
+  const focusedPinRef = useRef<CampusPin | null>(focusedPin);
+  focusedPinRef.current = focusedPin;
   const [externalRoute, setExternalRoute] = useState<ComputedRoute | null>(null);
   const [isFetchingExternalRoute, setIsFetchingExternalRoute] = useState(false);
 
@@ -231,7 +234,7 @@ export function OutdoorMapView({
     { coords: LatLng[]; centerLat: number; centerLng: number }[]
   >([]);
   const [osmRoads, setOsmRoads] = useState<LatLng[][]>([]);
-  const [outsideNotice, setOutsideNotice] = useState(false);
+  const [outsideNotice, setOutsideNotice] = useState<string | null>(null);
 
   const mainGatesPin = useMemo(
     () => CAMPUS_PINS.find((p) => p.id === 'gate_main'),
@@ -401,19 +404,89 @@ export function OutdoorMapView({
     map.setView([BBSUTSD_CENTER.lat, BBSUTSD_CENTER.lng], 17, { animate: true });
   }, []);
 
-  const handleSelectPin = useCallback((pin: CampusPin) => {
-    setFocusedPin(pin);
-    const clusters = groupOverlappingPins(CAMPUS_PINS);
-    const clusterKey = findClusterKeyForPin(clusters, pin.id);
-    setExpandedClusterKey(clusterKey);
-    setActiveStepIndex(0);
-    setMobileSheetExpanded(true);
-    setShowMobileDirectory(false);
-    const map = mapRef.current;
-    if (map) {
-      map.panTo([pin.latitude, pin.longitude], { animate: true });
-    }
-  }, []);
+  const reachLocationOnMap = useCallback(
+    (loc: UserLocation, targetPin: CampusPin | null, explicitTap: boolean) => {
+      const map = mapRef.current;
+      if (!map) return;
+
+      const distFromCampus = calculateDistanceMeters(
+        loc.latitude,
+        loc.longitude,
+        BBSUTSD_CENTER.lat,
+        BBSUTSD_CENTER.lng
+      );
+
+      if (targetPin && distFromCampus <= 50000) {
+        const bounds = L.latLngBounds([
+          [loc.latitude, loc.longitude],
+          [targetPin.latitude, targetPin.longitude],
+        ]);
+        if (bounds.isValid()) {
+          map.fitBounds(bounds, { padding: [72, 72], maxZoom: 18, animate: true });
+          return;
+        }
+      }
+
+      const status = evaluateCampusContainment(loc.latitude, loc.longitude, osmBoundary);
+      if (status.isInside) {
+        map.setView([loc.latitude, loc.longitude], 18, { animate: true });
+      } else if (distFromCampus <= 30000) {
+        const bounds = L.latLngBounds([
+          [loc.latitude, loc.longitude],
+          [BBSUTSD_CENTER.lat, BBSUTSD_CENTER.lng],
+        ]);
+        if (bounds.isValid()) {
+          map.fitBounds(bounds, { padding: [72, 72], maxZoom: 17, animate: true });
+        }
+        if (explicitTap) {
+          setOutsideNotice(
+            `GPS located ${formatDistance(status.distanceMeters)} from campus — routes enter via Main Gates.`
+          );
+          window.setTimeout(() => setOutsideNotice(null), 4000);
+        }
+      } else if (explicitTap) {
+        map.setView([loc.latitude, loc.longitude], 15, { animate: true });
+        setOutsideNotice(
+          `Your GPS is ${formatDistance(status.distanceMeters)} away from BBS-UTECH campus.`
+        );
+        window.setTimeout(() => setOutsideNotice(null), 4000);
+      }
+    },
+    [osmBoundary]
+  );
+
+  const handleSelectPin = useCallback(
+    (pin: CampusPin) => {
+      setFocusedPin(pin);
+      const clusters = groupOverlappingPins(CAMPUS_PINS);
+      const clusterKey = findClusterKeyForPin(clusters, pin.id);
+      setExpandedClusterKey(clusterKey);
+      setActiveStepIndex(0);
+      setMobileSheetExpanded(true);
+      setShowMobileDirectory(false);
+      const map = mapRef.current;
+      if (map) {
+        const originDist = calculateDistanceMeters(
+          effectiveOrigin.coord.lat,
+          effectiveOrigin.coord.lng,
+          BBSUTSD_CENTER.lat,
+          BBSUTSD_CENTER.lng
+        );
+        if (originDist <= 50000) {
+          const bounds = L.latLngBounds([
+            [effectiveOrigin.coord.lat, effectiveOrigin.coord.lng],
+            [pin.latitude, pin.longitude],
+          ]);
+          if (bounds.isValid()) {
+            map.fitBounds(bounds, { padding: [72, 72], maxZoom: 18, animate: true });
+            return;
+          }
+        }
+        map.panTo([pin.latitude, pin.longitude], { animate: true });
+      }
+    },
+    [effectiveOrigin]
+  );
 
   const handleSelectPinRef = useRef(handleSelectPin);
   handleSelectPinRef.current = handleSelectPin;
@@ -440,18 +513,18 @@ export function OutdoorMapView({
     const container = mapContainerRef.current;
     if (!container || mapRef.current) return;
 
-    const bounds = L.latLngBounds(
-      [RESTRICT_BOUNDS.south, RESTRICT_BOUNDS.west],
-      [RESTRICT_BOUNDS.north, RESTRICT_BOUNDS.east]
+    const widerRegionBounds = L.latLngBounds(
+      [27.2, 68.4],
+      [27.8, 69.1]
     );
 
     const map = L.map(container, {
       center: [BBSUTSD_CENTER.lat, BBSUTSD_CENTER.lng],
       zoom: 17,
-      minZoom: 15,
+      minZoom: 11,
       maxZoom: 21,
-      maxBounds: bounds.pad(0.25),
-      maxBoundsViscosity: 0.75,
+      maxBounds: widerRegionBounds,
+      maxBoundsViscosity: 0.5,
       zoomControl: false,
       attributionControl: false,
     });
@@ -933,7 +1006,7 @@ export function OutdoorMapView({
     });
   }, [selectedFilter, searchText, focusedPin, customOriginPinId, expandedClusterKey, mapZoom]);
 
-  // 5. Render User GPS Blue Dot
+  // 5. Render User GPS Blue Dot & Automatically Reach Current Location on Fix
   useEffect(() => {
     const group = userLayerGroupRef.current;
     if (!group) return;
@@ -963,7 +1036,20 @@ export function OutdoorMapView({
       interactive: false,
       zIndexOffset: 999,
     }).addTo(group);
-  }, [userLocation]);
+
+    if (pendingReachUserRef.current) {
+      pendingReachUserRef.current = false;
+      hasAutoReachedUserRef.current = true;
+      reachLocationOnMap(userLocation, focusedPinRef.current, true);
+    } else if (
+      gpsMode === 'LIVE' &&
+      !userLocation.isSimulated &&
+      !hasAutoReachedUserRef.current
+    ) {
+      hasAutoReachedUserRef.current = true;
+      reachLocationOnMap(userLocation, focusedPinRef.current, false);
+    }
+  }, [userLocation, gpsMode, reachLocationOnMap]);
 
   // 6. Render Google Maps Style Cobalt Blue Multi-Segment Turn-by-Turn Path
   useEffect(() => {
@@ -1062,34 +1148,42 @@ export function OutdoorMapView({
     setActiveStepIndex(0);
     setMobileSheetTab('DIRECTIONS');
     setMobileSheetExpanded(true);
-    mapRef.current?.setView([navTargetPin.latitude, navTargetPin.longitude], 18, {
-      animate: true,
-    });
-    onClearNavTarget();
-  }, [navTargetPin, onClearNavTarget]);
-
-  const handleRecenterUser = () => {
-    if (!userLocation) {
-      onRequestLiveGps();
-      return;
-    }
-    const status = evaluateCampusContainment(
-      userLocation.latitude,
-      userLocation.longitude,
-      osmBoundary
-    );
-    if (status.isInside) {
-      mapRef.current?.setView([userLocation.latitude, userLocation.longitude], 18, {
-        animate: true,
-      });
+    if (userLocation && !userLocation.isSimulated) {
+      reachLocationOnMap(userLocation, navTargetPin, false);
     } else {
-      mapRef.current?.setView([BBSUTSD_CENTER.lat, BBSUTSD_CENTER.lng], 17, {
-        animate: true,
-      });
-      setOutsideNotice(true);
-      window.setTimeout(() => setOutsideNotice(false), 3500);
+      const originDist = calculateDistanceMeters(
+        effectiveOrigin.coord.lat,
+        effectiveOrigin.coord.lng,
+        BBSUTSD_CENTER.lat,
+        BBSUTSD_CENTER.lng
+      );
+      if (originDist <= 50000 && mapRef.current) {
+        const bounds = L.latLngBounds([
+          [effectiveOrigin.coord.lat, effectiveOrigin.coord.lng],
+          [navTargetPin.latitude, navTargetPin.longitude],
+        ]);
+        if (bounds.isValid()) {
+          mapRef.current.fitBounds(bounds, { padding: [72, 72], maxZoom: 18, animate: true });
+        }
+      } else {
+        mapRef.current?.setView([navTargetPin.latitude, navTargetPin.longitude], 18, {
+          animate: true,
+        });
+      }
     }
-  };
+    onClearNavTarget();
+  }, [navTargetPin, onClearNavTarget, userLocation, effectiveOrigin, reachLocationOnMap]);
+
+  const handleRecenterUser = useCallback(() => {
+    setCustomOriginPinId('AUTO_GPS');
+    setActiveStepIndex(0);
+    pendingReachUserRef.current = true;
+    onRequestLiveGps();
+    if (userLocation && gpsMode === 'LIVE') {
+      pendingReachUserRef.current = false;
+      reachLocationOnMap(userLocation, focusedPin, true);
+    }
+  }, [onRequestLiveGps, userLocation, gpsMode, focusedPin, reachLocationOnMap]);
 
   const focusPinFromSearch = (pin: CampusPin) => {
     setSelectedFilter('ALL');
@@ -1123,7 +1217,7 @@ export function OutdoorMapView({
             </div>
             <button
               type="button"
-              onClick={onRequestLiveGps}
+              onClick={handleRecenterUser}
               className={`nutty-btn flex items-center gap-1.5 rounded-full px-3 py-1.5 font-display text-[11px] font-semibold cursor-pointer ${
                 gpsMode === 'LIVE'
                   ? 'bg-[#E6F4EA] text-[#137333] border border-[#0F9D58]'
@@ -1131,7 +1225,7 @@ export function OutdoorMapView({
               }`}
             >
               <Radio className="h-3 w-3" />
-              <span>{gpsMode === 'LIVE' ? 'Live GPS' : 'Use GPS'}</span>
+              <span>{gpsMode === 'LIVE' ? 'Reach My GPS' : 'Use Live GPS'}</span>
             </button>
           </div>
 
@@ -1642,7 +1736,7 @@ export function OutdoorMapView({
               </button>
               <button
                 type="button"
-                onClick={onRequestLiveGps}
+                onClick={handleRecenterUser}
                 className={`nutty-btn shrink-0 flex items-center gap-1 rounded-full border px-2.5 py-2 text-[11px] font-semibold cursor-pointer ${
                   gpsMode === 'LIVE'
                     ? 'border-[#CBE6D3] bg-[#E6F4EA] text-[#137333]'
@@ -1650,7 +1744,7 @@ export function OutdoorMapView({
                 }`}
               >
                 <Radio className="h-3 w-3" />
-                <span>GPS</span>
+                <span>{userLocation && gpsMode === 'LIVE' ? 'Reach GPS' : 'GPS'}</span>
               </button>
             </div>
 
@@ -1682,6 +1776,13 @@ export function OutdoorMapView({
                 ))}
               </select>
             </div>
+
+            {isAcquiringGps && !userLocation && (
+              <div className="flex items-center gap-1.5 px-2 text-[10.5px] font-semibold text-[#0B57D0]">
+                <LocateFixed className="h-3 w-3 shrink-0 animate-pulse" />
+                <span className="truncate">Reaching for your current GPS location...</span>
+              </div>
+            )}
           </div>
 
           {/* Mobile Horizontal Category Filter Pills */}
@@ -1785,7 +1886,7 @@ export function OutdoorMapView({
         {/* Outside Campus Toast Notice */}
         {outsideNotice && (
           <div className="pointer-events-auto absolute top-4 left-1/2 -translate-x-1/2 z-40 rounded-full border border-[#F2B8B5] bg-[#FFFFFF] px-4 py-2 text-xs font-semibold text-[#B3261E] shadow-lg">
-            GPS outside BBS-UTECH perimeter — map centered on campus.
+            {outsideNotice}
           </div>
         )}
 

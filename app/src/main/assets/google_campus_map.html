@@ -304,10 +304,10 @@
     const CAMPUS_RADIUS_METERS = 360; // Full campus grounds footprint
 
     const RESTRICT_BOUNDS = {
-      south: 27.5060,
-      west: 68.7365,
-      north: 27.5156,
-      east: 68.7467
+      south: 27.2000,
+      west: 68.4000,
+      north: 27.8000,
+      east: 69.1000
     };
 
     // Old Complex, New Complex, and Dividing Campus Road zones anchored on verified BBSUTSD coordinates
@@ -1867,7 +1867,7 @@
         googleMap = new google.maps.Map(document.getElementById('google-map'), {
           center: BBSUTSD_CENTER,
           zoom: 17,
-          minZoom: 15,
+          minZoom: 11,
           maxZoom: 21,
           mapTypeId: isSatelliteMode ? google.maps.MapTypeId.HYBRID : google.maps.MapTypeId.ROADMAP,
           styles: cleanStyles,
@@ -1928,10 +1928,10 @@
       leafletMap = L.map('leaflet-map', {
         center: [BBSUTSD_CENTER.lat, BBSUTSD_CENTER.lng],
         zoom: 17,
-        minZoom: 15,
+        minZoom: 11,
         maxZoom: 21,
         maxBounds: bounds,
-        maxBoundsViscosity: 0.9,
+        maxBoundsViscosity: 0.5,
         zoomControl: false,
         attributionControl: false
       });
@@ -2101,6 +2101,20 @@
       renderLandmarkMarkers();
     };
 
+    function fitOriginAndTarget(latA, lngA, latB, lngB) {
+      if (mapEngine === 'google' && googleMap) {
+        const b = new google.maps.LatLngBounds();
+        b.extend({ lat: latA, lng: lngA });
+        b.extend({ lat: latB, lng: lngB });
+        googleMap.fitBounds(b, 72);
+      } else if (mapEngine === 'leaflet' && leafletMap) {
+        const b = L.latLngBounds([[latA, lngA], [latB, lngB]]);
+        if (b.isValid()) {
+          leafletMap.fitBounds(b, { padding: [72, 72], maxZoom: 18, animate: true });
+        }
+      }
+    }
+
     window.focusLandmarkPin = function(pinId) {
       selectedPinId = pinId;
       activeStepIndex = 0;
@@ -2108,7 +2122,12 @@
       const visibleClusters = groupOverlappingPins(allLandmarkPins.filter(matchesActiveFilters), 6);
       expandedClusterKey = findClusterKeyForPin(visibleClusters, pinId);
       if (pin) {
-        if (mapEngine === 'google' && googleMap) {
+        const origLat = customOrigin ? customOrigin.lat : userLat;
+        const origLng = customOrigin ? customOrigin.lng : userLng;
+        if (origLat !== null && origLng !== null &&
+            haversineMeters(origLat, origLng, BBSUTSD_CENTER.lat, BBSUTSD_CENTER.lng) <= 50000) {
+          fitOriginAndTarget(origLat, origLng, pin.lat, pin.lng);
+        } else if (mapEngine === 'google' && googleMap) {
           googleMap.panTo({ lat: pin.lat, lng: pin.lng });
           googleMap.setZoom(18);
         } else if (mapEngine === 'leaflet' && leafletMap) {
@@ -2159,9 +2178,40 @@
       notifyBoundaryStatus();
     };
 
+    window.reachUserLocationIfNear = function(fitRouteIfSelected) {
+      if (userLat === null || userLng === null) return;
+      const distFromCampus = haversineMeters(userLat, userLng, BBSUTSD_CENTER.lat, BBSUTSD_CENTER.lng);
+      const pin = selectedPinId ? allLandmarkPins.find(p => p.id === selectedPinId) : null;
+      if (fitRouteIfSelected && pin && distFromCampus <= 50000) {
+        fitOriginAndTarget(userLat, userLng, pin.lat, pin.lng);
+        return;
+      }
+      const status = evaluateCampusContainment(userLat, userLng);
+      if (status.isInside) {
+        if (mapEngine === 'google' && googleMap) {
+          googleMap.panTo({ lat: userLat, lng: userLng });
+          googleMap.setZoom(18);
+        } else if (mapEngine === 'leaflet' && leafletMap) {
+          leafletMap.setView([userLat, userLng], 18, { animate: true });
+        }
+      } else if (distFromCampus <= 30000) {
+        fitOriginAndTarget(userLat, userLng, BBSUTSD_CENTER.lat, BBSUTSD_CENTER.lng);
+      }
+    };
+
     window.recenterOnUser = function() {
       if (userLat === null || userLng === null) return;
       const status = evaluateCampusContainment(userLat, userLng);
+      const distFromCampus = haversineMeters(userLat, userLng, BBSUTSD_CENTER.lat, BBSUTSD_CENTER.lng);
+      const pin = selectedPinId ? allLandmarkPins.find(p => p.id === selectedPinId) : null;
+
+      if (pin && distFromCampus <= 50000) {
+        fitOriginAndTarget(userLat, userLng, pin.lat, pin.lng);
+        if (!status.isInside && window.AndroidBridge && window.AndroidBridge.onOutsideCampusAlert) {
+          window.AndroidBridge.onOutsideCampusAlert(status.distanceMeters);
+        }
+        return;
+      }
 
       if (status.isInside) {
         if (mapEngine === 'google' && googleMap) {
@@ -2170,8 +2220,18 @@
         } else if (mapEngine === 'leaflet' && leafletMap) {
           leafletMap.setView([userLat, userLng], 18, { animate: true });
         }
+      } else if (distFromCampus <= 30000) {
+        fitOriginAndTarget(userLat, userLng, BBSUTSD_CENTER.lat, BBSUTSD_CENTER.lng);
+        if (window.AndroidBridge && window.AndroidBridge.onOutsideCampusAlert) {
+          window.AndroidBridge.onOutsideCampusAlert(status.distanceMeters);
+        }
       } else {
-        window.recenterCampus();
+        if (mapEngine === 'google' && googleMap) {
+          googleMap.panTo({ lat: userLat, lng: userLng });
+          googleMap.setZoom(15);
+        } else if (mapEngine === 'leaflet' && leafletMap) {
+          leafletMap.setView([userLat, userLng], 15, { animate: true });
+        }
         if (window.AndroidBridge && window.AndroidBridge.onOutsideCampusAlert) {
           window.AndroidBridge.onOutsideCampusAlert(status.distanceMeters);
         }
@@ -2215,7 +2275,7 @@
 
     window.zoomOutMap = function() {
       if (mapEngine === 'google' && googleMap) {
-        googleMap.setZoom(Math.max(15, (googleMap.getZoom() || 17) - 1));
+        googleMap.setZoom(Math.max(11, (googleMap.getZoom() || 17) - 1));
       } else if (mapEngine === 'leaflet' && leafletMap) {
         leafletMap.zoomOut();
       }

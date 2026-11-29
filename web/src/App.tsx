@@ -100,6 +100,7 @@ export function App() {
           activeTab={activeTab}
           onSelectTab={setActiveTab}
           userLocation={geo.currentLocation}
+          onRequestLiveGps={geo.requestLiveGps}
         />
 
         <main

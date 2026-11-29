@@ -37,38 +37,44 @@ export function useGeolocation() {
       watchIdRef.current = null;
     }
 
+    const applyFix = (pos: GeolocationPosition) => {
+      setLiveLocation({
+        latitude: pos.coords.latitude,
+        longitude: pos.coords.longitude,
+        isSimulated: false,
+        label: 'Your Live Location',
+        accuracyMeters: pos.coords.accuracy,
+      });
+      setGpsError(null);
+    };
+
     navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        setLiveLocation({
-          latitude: pos.coords.latitude,
-          longitude: pos.coords.longitude,
-          isSimulated: false,
-          label: 'Your Live Location',
-          accuracyMeters: pos.coords.accuracy,
-        });
-        setGpsError(null);
-      },
+      applyFix,
       (err) => {
-        setGpsError(err.message || 'Location permission denied');
+        if (err.code === err.PERMISSION_DENIED) {
+          setGpsError(err.message || 'Location permission denied');
+          return;
+        }
+        // Fallback to faster Wi-Fi/Network location if high-accuracy GPS timed out or is unavailable
+        navigator.geolocation.getCurrentPosition(
+          applyFix,
+          (fallbackErr) => {
+            setGpsError((prev) => prev || fallbackErr.message || 'Unable to acquire live location');
+          },
+          { enableHighAccuracy: false, timeout: 10000, maximumAge: 60000 }
+        );
       },
-      { enableHighAccuracy: true, timeout: 10000, maximumAge: 3000 }
+      { enableHighAccuracy: true, timeout: 8000, maximumAge: 5000 }
     );
 
     watchIdRef.current = navigator.geolocation.watchPosition(
-      (pos) => {
-        setLiveLocation({
-          latitude: pos.coords.latitude,
-          longitude: pos.coords.longitude,
-          isSimulated: false,
-          label: 'Your Live Location',
-          accuracyMeters: pos.coords.accuracy,
-        });
-        setGpsError(null);
-      },
+      applyFix,
       (err) => {
-        setGpsError(err.message || 'GPS signal unavailable');
+        if (err.code === err.PERMISSION_DENIED) {
+          setGpsError(err.message || 'Location permission denied');
+        }
       },
-      { enableHighAccuracy: true, timeout: 15000, maximumAge: 3000 }
+      { enableHighAccuracy: true, timeout: 20000, maximumAge: 5000 }
     );
   }, []);
 
