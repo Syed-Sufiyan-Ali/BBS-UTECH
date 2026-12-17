@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import {
   Bus,
   Clock,
@@ -8,18 +8,20 @@ import {
   MapPin,
   Navigation,
   Phone,
+  Route,
   User,
   X,
 } from 'lucide-react';
 import { BUILDINGS, FLOORS } from '../data/campusData';
 import type { CampusPin, UserLocation } from '../types/campus';
-import { computePinSpatialInfo } from '../utils/geo';
+import { computePinSpatialInfo, resolveEffectiveOrigin } from '../utils/geo';
 
 interface PinDetailModalProps {
   pin: CampusPin | null;
   userLocation: UserLocation | null;
   onClose: () => void;
   onNavigateOutdoor: (pin: CampusPin) => void;
+  onLocateGateFromOutside?: () => void;
   onOpenBusTimings: () => void;
 }
 
@@ -28,8 +30,15 @@ export function PinDetailModal({
   userLocation,
   onClose,
   onNavigateOutdoor,
+  onLocateGateFromOutside,
   onOpenBusTimings,
 }: PinDetailModalProps) {
+  const [measureGateFromOutsideGps, setMeasureGateFromOutsideGps] = useState(false);
+
+  useEffect(() => {
+    setMeasureGateFromOutsideGps(false);
+  }, [pin?.id]);
+
   useEffect(() => {
     if (!pin) return;
     const handleEsc = (e: KeyboardEvent) => {
@@ -41,10 +50,17 @@ export function PinDetailModal({
 
   if (!pin) return null;
 
-  const originLat = userLocation?.latitude ?? 27.510977;
-  const originLng = userLocation?.longitude ?? 68.74388;
-  const originLabel = userLocation?.label || 'Main Gates (Old & New Buildings)';
-  const spatial = computePinSpatialInfo(originLat, originLng, pin);
+  const isGatePin = pin.id === 'gate_main';
+  const effectiveOrigin = resolveEffectiveOrigin(
+    userLocation,
+    null,
+    isGatePin && measureGateFromOutsideGps
+  );
+  const spatial = computePinSpatialInfo(
+    effectiveOrigin.coord.lat,
+    effectiveOrigin.coord.lng,
+    pin
+  );
 
   const isTransportPin =
     pin.id === 'campus_transport_office' || pin.id === 'campus_transport';
@@ -104,12 +120,18 @@ export function PinDetailModal({
             </div>
             <div className="min-w-0 flex-1">
               <div className="text-xs font-bold text-[#137333]">
-                {spatial.distanceLabel} away • {spatial.walkMinutes} min walk
+                {effectiveOrigin.isOutsideCampus && effectiveOrigin.isMarkedAtGate && isGatePin
+                  ? 'Marked start point at Main Gates'
+                  : `${spatial.distanceLabel} away • ${spatial.walkMinutes} min walk`}
               </div>
               <div className="text-xs text-[#1E4620]">
-                {userLocation && !userLocation.isSimulated
-                  ? `From live GPS (${originLabel})`
-                  : `From ${originLabel}`}
+                {effectiveOrigin.isUsingRealOutsideGps
+                  ? `From outside GPS (${effectiveOrigin.label})`
+                  : effectiveOrigin.isOutsideCampus && effectiveOrigin.isMarkedAtGate
+                  ? 'Outside campus • Location marked from Main Gates'
+                  : effectiveOrigin.isLiveGps
+                  ? `From live GPS (${effectiveOrigin.label})`
+                  : `From ${effectiveOrigin.label}`}
               </div>
             </div>
           </div>
@@ -186,6 +208,35 @@ export function PinDetailModal({
 
         {/* Actions */}
         <div className="mt-6 space-y-2.5">
+          {effectiveOrigin.isOutsideCampus && isGatePin && (
+            <button
+              type="button"
+              onClick={() => setMeasureGateFromOutsideGps((v) => !v)}
+              className="nutty-btn flex w-full items-center justify-center gap-2 rounded-full border border-[#DFCBB4] bg-[#F6ECE0] px-5 py-3 font-display text-sm font-semibold text-[#7C4D2B] hover:bg-[#EFE0CE] cursor-pointer"
+            >
+              <Route className="h-4 w-4" />
+              <span>
+                {measureGateFromOutsideGps
+                  ? 'Mark My Location at Main Gate Instead'
+                  : "Don't Know the Gate? Show Full Distance from My GPS"}
+              </span>
+            </button>
+          )}
+
+          {effectiveOrigin.isOutsideCampus && !isGatePin && onLocateGateFromOutside && (
+            <button
+              type="button"
+              onClick={() => {
+                onClose();
+                onLocateGateFromOutside();
+              }}
+              className="nutty-btn flex w-full items-center justify-center gap-2 rounded-full border border-[#DFCBB4] bg-[#F6ECE0] px-5 py-3 font-display text-sm font-semibold text-[#7C4D2B] hover:bg-[#EFE0CE] cursor-pointer"
+            >
+              <Route className="h-4 w-4" />
+              <span>Don&apos;t Know the Gate? Guide Me to Main Gate</span>
+            </button>
+          )}
+
           {isTransportPin && (
             <button
               type="button"

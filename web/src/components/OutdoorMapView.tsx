@@ -50,6 +50,7 @@ import {
   computePinSpatialInfo,
   evaluateCampusContainment,
   formatDistance,
+  resolveEffectiveOrigin,
   searchPins,
 } from '../utils/geo';
 import {
@@ -84,7 +85,9 @@ interface OutdoorMapViewProps {
   presets: UserLocation[];
   gpsError: string | null;
   navTargetPin: CampusPin | null;
+  requestOutsideGateMode?: boolean;
   onClearNavTarget: () => void;
+  onConsumeOutsideGateMode?: () => void;
   onRequestLiveGps: () => void;
   onSelectPreset: (idx: number) => void;
   onOpenPinDetail: (pin: CampusPin) => void;
@@ -194,7 +197,9 @@ export function OutdoorMapView({
   presets,
   gpsError,
   navTargetPin,
+  requestOutsideGateMode = false,
   onClearNavTarget,
+  onConsumeOutsideGateMode,
   onRequestLiveGps,
   onSelectPreset,
   onOpenPinDetail,
@@ -217,6 +222,7 @@ export function OutdoorMapView({
   const [focusedPin, setFocusedPin] = useState<CampusPin | null>(null);
   const [expandedClusterKey, setExpandedClusterKey] = useState<string | null>(null);
   const [customOriginPinId, setCustomOriginPinId] = useState<string>('AUTO_GPS');
+  const [routeToGateFromOutside, setRouteToGateFromOutside] = useState<boolean>(false);
   const [activeStepIndex, setActiveStepIndex] = useState<number>(0);
   const [mobileSheetTab, setMobileSheetTab] = useState<MobileSheetTab>('DIRECTIONS');
   const [mobileSheetExpanded, setMobileSheetExpanded] = useState<boolean>(true);
@@ -226,6 +232,8 @@ export function OutdoorMapView({
   const pendingReachUserRef = useRef<boolean>(false);
   const focusedPinRef = useRef<CampusPin | null>(focusedPin);
   focusedPinRef.current = focusedPin;
+  const routeToGateFromOutsideRef = useRef<boolean>(routeToGateFromOutside);
+  routeToGateFromOutsideRef.current = routeToGateFromOutside;
   const [externalRoute, setExternalRoute] = useState<ComputedRoute | null>(null);
   const [isFetchingExternalRoute, setIsFetchingExternalRoute] = useState(false);
 
@@ -241,37 +249,6 @@ export function OutdoorMapView({
     []
   );
 
-  const effectiveOrigin = useMemo<{ coord: LatLng; label: string; isPinOrigin: boolean }>(
-    () => {
-      if (customOriginPinId !== 'AUTO_GPS') {
-        const originPin = CAMPUS_PINS.find((p) => p.id === customOriginPinId);
-        if (originPin) {
-          return {
-            coord: { lat: originPin.latitude, lng: originPin.longitude },
-            label: originPin.mapLabel || originPin.name,
-            isPinOrigin: true,
-          };
-        }
-      }
-      if (userLocation) {
-        return {
-          coord: { lat: userLocation.latitude, lng: userLocation.longitude },
-          label: userLocation.label || 'Your Live Location',
-          isPinOrigin: false,
-        };
-      }
-      return {
-        coord: {
-          lat: mainGatesPin?.latitude ?? 27.510977,
-          lng: mainGatesPin?.longitude ?? 68.74388,
-        },
-        label: 'Main Gates (Old & New Buildings)',
-        isPinOrigin: true,
-      };
-    },
-    [customOriginPinId, userLocation, mainGatesPin]
-  );
-
   const boundaryStatus = useMemo(() => {
     if (!userLocation) return null;
     return evaluateCampusContainment(
@@ -280,6 +257,46 @@ export function OutdoorMapView({
       osmBoundary
     );
   }, [userLocation, osmBoundary]);
+
+  const effectiveOrigin = useMemo<{
+    coord: LatLng;
+    label: string;
+    isPinOrigin: boolean;
+    isOutsideCampus: boolean;
+    isMarkedAtGate: boolean;
+    isUsingRealOutsideGps: boolean;
+    outsideDistanceMeters: number;
+  }>(() => {
+    if (customOriginPinId !== 'AUTO_GPS' && customOriginPinId !== 'GATE_OUTSIDE_GPS') {
+      const originPin = CAMPUS_PINS.find((p) => p.id === customOriginPinId);
+      if (originPin) {
+        return {
+          coord: { lat: originPin.latitude, lng: originPin.longitude },
+          label: originPin.mapLabel || originPin.name,
+          isPinOrigin: true,
+          isOutsideCampus: boundaryStatus?.isInside === false,
+          isMarkedAtGate: false,
+          isUsingRealOutsideGps: false,
+          outsideDistanceMeters: boundaryStatus?.distanceMeters ?? 0,
+        };
+      }
+    }
+
+    const allowOutsideGate =
+      (routeToGateFromOutside || customOriginPinId === 'GATE_OUTSIDE_GPS') &&
+      focusedPin?.id === 'gate_main';
+    const resolved = resolveEffectiveOrigin(userLocation, osmBoundary, allowOutsideGate);
+
+    return {
+      coord: resolved.coord,
+      label: resolved.label,
+      isPinOrigin: resolved.isMarkedAtGate || !userLocation,
+      isOutsideCampus: resolved.isOutsideCampus,
+      isMarkedAtGate: resolved.isMarkedAtGate,
+      isUsingRealOutsideGps: resolved.isUsingRealOutsideGps,
+      outsideDistanceMeters: resolved.outsideDistanceMeters,
+    };
+  }, [customOriginPinId, userLocation, osmBoundary, boundaryStatus, routeToGateFromOutside, focusedPin?.id]);
 
   const searchSuggestions = useMemo(() => {
     if (!searchText.trim()) return [];
@@ -409,54 +426,127 @@ export function OutdoorMapView({
       const map = mapRef.current;
       if (!map) return;
 
-      const distFromCampus = calculateDistanceMeters(
-        loc.latitude,
-        loc.longitude,
-        BBSUTSD_CENTER.lat,
-        BBSUTSD_CENTER.lng
-      );
+      const status = evaluateCampusContainment(loc.latitude, loc.longitude, osmBoundary);
+      const allowOutsideGate = routeToGateFromOutsideRef.current && targetPin?.id === 'gate_main';
 
-      if (targetPin && distFromCampus <= 50000) {
+      if (status.isInside) {
+        if (targetPin) {
+          const bounds = L.latLngBounds([
+            [loc.latitude, loc.longitude],
+            [targetPin.latitude, targetPin.longitude],
+          ]);
+          if (bounds.isValid()) {
+            map.fitBounds(bounds, { padding: [72, 72], maxZoom: 18, animate: true });
+            return;
+          }
+        }
+        map.setView([loc.latitude, loc.longitude], 18, { animate: true });
+        return;
+      }
+
+      // Outside campus: ONLY zoom to outside GPS when user explicitly selected the separate Main Gate option
+      if (allowOutsideGate && targetPin) {
+        map.setMaxBounds(null as unknown as L.LatLngBoundsExpression);
+        map.setMinZoom(2);
         const bounds = L.latLngBounds([
           [loc.latitude, loc.longitude],
           [targetPin.latitude, targetPin.longitude],
         ]);
         if (bounds.isValid()) {
-          map.fitBounds(bounds, { padding: [72, 72], maxZoom: 18, animate: true });
-          return;
+          map.fitBounds(bounds, { padding: [64, 64], maxZoom: 17, animate: true });
         }
+        return;
       }
 
-      const status = evaluateCampusContainment(loc.latitude, loc.longitude, osmBoundary);
-      if (status.isInside) {
-        map.setView([loc.latitude, loc.longitude], 18, { animate: true });
-      } else if (distFromCampus <= 30000) {
+      // Default outside-campus behavior: mark starting location at Main Gates & stay focused on campus
+      const gateLat = mainGatesPin?.latitude ?? 27.510977;
+      const gateLng = mainGatesPin?.longitude ?? 68.74388;
+      if (targetPin && targetPin.id !== 'gate_main') {
         const bounds = L.latLngBounds([
-          [loc.latitude, loc.longitude],
-          [BBSUTSD_CENTER.lat, BBSUTSD_CENTER.lng],
+          [gateLat, gateLng],
+          [targetPin.latitude, targetPin.longitude],
         ]);
         if (bounds.isValid()) {
-          map.fitBounds(bounds, { padding: [72, 72], maxZoom: 17, animate: true });
+          map.fitBounds(bounds, { padding: [72, 72], maxZoom: 18, animate: true });
         }
-        if (explicitTap) {
-          setOutsideNotice(
-            `GPS located ${formatDistance(status.distanceMeters)} from campus — routes enter via Main Gates.`
-          );
-          window.setTimeout(() => setOutsideNotice(null), 4000);
-        }
-      } else if (explicitTap) {
-        map.setView([loc.latitude, loc.longitude], 15, { animate: true });
+      } else {
+        fitAllCampusPins();
+      }
+      if (explicitTap) {
         setOutsideNotice(
-          `Your GPS is ${formatDistance(status.distanceMeters)} away from BBS-UTECH campus.`
+          "Outside campus — location marked from Main Gates. Tap 'Find Gate' to view distance to the gate."
         );
-        window.setTimeout(() => setOutsideNotice(null), 4000);
+        window.setTimeout(() => setOutsideNotice(null), 4500);
       }
     },
-    [osmBoundary]
+    [osmBoundary, mainGatesPin, fitAllCampusPins]
   );
+
+  const activateOutsideGateFinder = useCallback(() => {
+    if (!mainGatesPin) return;
+    setRouteToGateFromOutside(true);
+    setCustomOriginPinId('GATE_OUTSIDE_GPS');
+    setFocusedPin(mainGatesPin);
+    setSelectedFilter('ALL');
+    setSearchText('');
+    setActiveStepIndex(0);
+    setMobileSheetTab('DIRECTIONS');
+    setMobileSheetExpanded(true);
+    setShowMobileDirectory(false);
+    const map = mapRef.current;
+    if (map && userLocation) {
+      map.setMaxBounds(null as unknown as L.LatLngBoundsExpression);
+      map.setMinZoom(2);
+      const bounds = L.latLngBounds([
+        [userLocation.latitude, userLocation.longitude],
+        [mainGatesPin.latitude, mainGatesPin.longitude],
+      ]);
+      if (bounds.isValid()) {
+        map.fitBounds(bounds, { padding: [64, 64], maxZoom: 17, animate: true });
+      }
+    }
+  }, [mainGatesPin, userLocation]);
+
+  const deactivateOutsideGateFinder = useCallback(() => {
+    setRouteToGateFromOutside(false);
+    if (customOriginPinId === 'GATE_OUTSIDE_GPS') {
+      setCustomOriginPinId('AUTO_GPS');
+    }
+    const map = mapRef.current;
+    if (map) {
+      map.setMinZoom(11);
+      map.setMaxBounds(L.latLngBounds([27.2, 68.4], [27.8, 69.1]));
+    }
+    fitAllCampusPins();
+  }, [customOriginPinId, fitAllCampusPins]);
+
+  useEffect(() => {
+    if (boundaryStatus?.isInside === true) {
+      if (routeToGateFromOutside) setRouteToGateFromOutside(false);
+      if (customOriginPinId === 'GATE_OUTSIDE_GPS') setCustomOriginPinId('AUTO_GPS');
+    }
+  }, [boundaryStatus?.isInside, routeToGateFromOutside, customOriginPinId]);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+    if (effectiveOrigin.isUsingRealOutsideGps && focusedPin?.id === 'gate_main') {
+      map.setMaxBounds(null as unknown as L.LatLngBoundsExpression);
+      map.setMinZoom(2);
+    } else {
+      map.setMinZoom(11);
+      map.setMaxBounds(L.latLngBounds([27.2, 68.4], [27.8, 69.1]));
+    }
+  }, [effectiveOrigin.isUsingRealOutsideGps, focusedPin?.id]);
 
   const handleSelectPin = useCallback(
     (pin: CampusPin) => {
+      if (pin.id !== 'gate_main') {
+        setRouteToGateFromOutside(false);
+        if (customOriginPinId === 'GATE_OUTSIDE_GPS') {
+          setCustomOriginPinId('AUTO_GPS');
+        }
+      }
       setFocusedPin(pin);
       const clusters = groupOverlappingPins(CAMPUS_PINS);
       const clusterKey = findClusterKeyForPin(clusters, pin.id);
@@ -466,15 +556,42 @@ export function OutdoorMapView({
       setShowMobileDirectory(false);
       const map = mapRef.current;
       if (map) {
-        const originDist = calculateDistanceMeters(
-          effectiveOrigin.coord.lat,
-          effectiveOrigin.coord.lng,
-          BBSUTSD_CENTER.lat,
-          BBSUTSD_CENTER.lng
-        );
-        if (originDist <= 50000) {
+        const useOutsideGate =
+          (routeToGateFromOutside || customOriginPinId === 'GATE_OUTSIDE_GPS') &&
+          pin.id === 'gate_main' &&
+          userLocation &&
+          boundaryStatus?.isInside === false;
+
+        if (useOutsideGate && userLocation) {
+          map.setMaxBounds(null as unknown as L.LatLngBoundsExpression);
+          map.setMinZoom(2);
           const bounds = L.latLngBounds([
-            [effectiveOrigin.coord.lat, effectiveOrigin.coord.lng],
+            [userLocation.latitude, userLocation.longitude],
+            [pin.latitude, pin.longitude],
+          ]);
+          if (bounds.isValid()) {
+            map.fitBounds(bounds, { padding: [64, 64], maxZoom: 17, animate: true });
+            return;
+          }
+        }
+
+        const originLat =
+          customOriginPinId !== 'AUTO_GPS' && customOriginPinId !== 'GATE_OUTSIDE_GPS'
+            ? effectiveOrigin.coord.lat
+            : boundaryStatus?.isInside === false
+            ? (mainGatesPin?.latitude ?? 27.510977)
+            : effectiveOrigin.coord.lat;
+        const originLng =
+          customOriginPinId !== 'AUTO_GPS' && customOriginPinId !== 'GATE_OUTSIDE_GPS'
+            ? effectiveOrigin.coord.lng
+            : boundaryStatus?.isInside === false
+            ? (mainGatesPin?.longitude ?? 68.74388)
+            : effectiveOrigin.coord.lng;
+
+        const dist = calculateDistanceMeters(originLat, originLng, pin.latitude, pin.longitude);
+        if (dist >= 8) {
+          const bounds = L.latLngBounds([
+            [originLat, originLng],
             [pin.latitude, pin.longitude],
           ]);
           if (bounds.isValid()) {
@@ -482,10 +599,10 @@ export function OutdoorMapView({
             return;
           }
         }
-        map.panTo([pin.latitude, pin.longitude], { animate: true });
+        map.setView([pin.latitude, pin.longitude], 18, { animate: true });
       }
     },
-    [effectiveOrigin]
+    [effectiveOrigin, customOriginPinId, routeToGateFromOutside, userLocation, boundaryStatus?.isInside, mainGatesPin]
   );
 
   const handleSelectPinRef = useRef(handleSelectPin);
@@ -1140,6 +1257,15 @@ export function OutdoorMapView({
   // 7. Handle incoming navigation target from other tabs
   useEffect(() => {
     if (!navTargetPin) return;
+    const gateModeRequested = Boolean(requestOutsideGateMode && navTargetPin.id === 'gate_main');
+    if (gateModeRequested) {
+      setRouteToGateFromOutside(true);
+      setCustomOriginPinId('GATE_OUTSIDE_GPS');
+    } else if (navTargetPin.id !== 'gate_main') {
+      setRouteToGateFromOutside(false);
+      if (customOriginPinId === 'GATE_OUTSIDE_GPS') setCustomOriginPinId('AUTO_GPS');
+    }
+
     setFocusedPin(navTargetPin);
     const clusters = groupOverlappingPins(CAMPUS_PINS);
     setExpandedClusterKey(findClusterKeyForPin(clusters, navTargetPin.id));
@@ -1148,18 +1274,37 @@ export function OutdoorMapView({
     setActiveStepIndex(0);
     setMobileSheetTab('DIRECTIONS');
     setMobileSheetExpanded(true);
-    if (userLocation && !userLocation.isSimulated) {
+
+    if (gateModeRequested && userLocation && mapRef.current) {
+      mapRef.current.setMaxBounds(null as unknown as L.LatLngBoundsExpression);
+      mapRef.current.setMinZoom(2);
+      const bounds = L.latLngBounds([
+        [userLocation.latitude, userLocation.longitude],
+        [navTargetPin.latitude, navTargetPin.longitude],
+      ]);
+      if (bounds.isValid()) {
+        mapRef.current.fitBounds(bounds, { padding: [64, 64], maxZoom: 17, animate: true });
+      }
+    } else if (userLocation && !userLocation.isSimulated && boundaryStatus?.isInside !== false) {
       reachLocationOnMap(userLocation, navTargetPin, false);
     } else {
-      const originDist = calculateDistanceMeters(
-        effectiveOrigin.coord.lat,
-        effectiveOrigin.coord.lng,
-        BBSUTSD_CENTER.lat,
-        BBSUTSD_CENTER.lng
+      const originLat =
+        boundaryStatus?.isInside === false
+          ? (mainGatesPin?.latitude ?? 27.510977)
+          : effectiveOrigin.coord.lat;
+      const originLng =
+        boundaryStatus?.isInside === false
+          ? (mainGatesPin?.longitude ?? 68.74388)
+          : effectiveOrigin.coord.lng;
+      const d = calculateDistanceMeters(
+        originLat,
+        originLng,
+        navTargetPin.latitude,
+        navTargetPin.longitude
       );
-      if (originDist <= 50000 && mapRef.current) {
+      if (d >= 8 && mapRef.current) {
         const bounds = L.latLngBounds([
-          [effectiveOrigin.coord.lat, effectiveOrigin.coord.lng],
+          [originLat, originLng],
           [navTargetPin.latitude, navTargetPin.longitude],
         ]);
         if (bounds.isValid()) {
@@ -1171,10 +1316,25 @@ export function OutdoorMapView({
         });
       }
     }
+    if (gateModeRequested) {
+      onConsumeOutsideGateMode?.();
+    }
     onClearNavTarget();
-  }, [navTargetPin, onClearNavTarget, userLocation, effectiveOrigin, reachLocationOnMap]);
+  }, [
+    navTargetPin,
+    requestOutsideGateMode,
+    onClearNavTarget,
+    onConsumeOutsideGateMode,
+    userLocation,
+    boundaryStatus?.isInside,
+    mainGatesPin,
+    effectiveOrigin,
+    customOriginPinId,
+    reachLocationOnMap,
+  ]);
 
   const handleRecenterUser = useCallback(() => {
+    setRouteToGateFromOutside(false);
     setCustomOriginPinId('AUTO_GPS');
     setActiveStepIndex(0);
     pendingReachUserRef.current = true;
@@ -1190,10 +1350,6 @@ export function OutdoorMapView({
     setSearchText('');
     setShowMobileDirectory(false);
     handleSelectPin(pin);
-    const route = effectiveOrigin
-      ? computeCampusRoute(effectiveOrigin.coord, effectiveOrigin.label, pin, osmRoads)
-      : null;
-    fitRouteBounds(route, pin);
   };
 
   const currentTutorialStep = activeRoute?.steps[activeStepIndex] ?? null;
@@ -1238,10 +1394,14 @@ export function OutdoorMapView({
               >
                 A • Start Location
               </label>
-              {customOriginPinId !== 'AUTO_GPS' && (
+              {(customOriginPinId !== 'AUTO_GPS' || routeToGateFromOutside) && (
                 <button
                   type="button"
-                  onClick={() => setCustomOriginPinId('AUTO_GPS')}
+                  onClick={() => {
+                    setCustomOriginPinId('AUTO_GPS');
+                    setRouteToGateFromOutside(false);
+                    setActiveStepIndex(0);
+                  }}
                   className="nutty-chip flex items-center gap-1 rounded-full bg-[#F6ECE0] px-2 py-0.5 text-[11px] font-semibold text-[#7C4D2B] cursor-pointer"
                 >
                   <RotateCcw className="h-3 w-3" />
@@ -1253,18 +1413,29 @@ export function OutdoorMapView({
               id="desktop-origin-select"
               value={customOriginPinId}
               onChange={(e) => {
-                setCustomOriginPinId(e.target.value);
+                const next = e.target.value;
+                setCustomOriginPinId(next);
                 setActiveStepIndex(0);
+                if (next === 'GATE_OUTSIDE_GPS') {
+                  activateOutsideGateFinder();
+                } else {
+                  setRouteToGateFromOutside(false);
+                }
               }}
               className="w-full rounded-xl border border-[#E6DDD0] bg-[#FAF7F2] px-3 py-2 text-xs font-medium text-[#1F1812] outline-none focus:border-[#7C4D2B] transition"
             >
               <option value="AUTO_GPS">
                 {gpsMode === 'LIVE' && userLocation
                   ? boundaryStatus?.isInside === false
-                    ? 'Live Browser GPS (Via Main Gates)'
+                    ? 'Marked at Main Gates (Outside Campus)'
                     : 'Live Browser GPS (Current Location)'
                   : `Main Gates: ${presets[presetIndex]?.label ?? 'Main Gates (Old & New Buildings)'}`}
               </option>
+              {boundaryStatus?.isInside === false && (
+                <option value="GATE_OUTSIDE_GPS">
+                  Don&apos;t know the Gate? My GPS → Main Gate
+                </option>
+              )}
               <optgroup label="── Manual Campus Landmarks ──">
                 {CAMPUS_PINS.map((pin) => (
                   <option key={pin.id} value={pin.id}>
@@ -1357,10 +1528,37 @@ export function OutdoorMapView({
               <span className="truncate">Acquiring your live GPS location...</span>
             </div>
           ) : boundaryStatus?.isInside === false ? (
-            <div className="flex items-center gap-2 rounded-2xl border border-[#F2B8B5] bg-[#FCE8E6] px-3 py-2 text-[11px] font-semibold text-[#B3261E]">
-              <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
-              <span>Outside campus • {formatDistance(boundaryStatus.distanceMeters)} away</span>
-            </div>
+            effectiveOrigin.isUsingRealOutsideGps && focusedPin?.id === 'gate_main' ? (
+              <div className="flex items-center justify-between gap-2 rounded-2xl border border-[#F2B8B5] bg-[#FCE8E6] px-3 py-2 text-[11px] font-semibold text-[#B3261E]">
+                <span className="flex items-center gap-1.5 min-w-0">
+                  <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+                  <span className="truncate">
+                    To Main Gate: {formatDistance(boundaryStatus.distanceMeters)} away
+                  </span>
+                </span>
+                <button
+                  type="button"
+                  onClick={deactivateOutsideGateFinder}
+                  className="nutty-chip shrink-0 rounded-full border border-[#DFCBB4] bg-[#FFFFFF] px-2.5 py-1 text-[10.5px] font-bold text-[#7C4D2B] cursor-pointer"
+                >
+                  Mark at Gate
+                </button>
+              </div>
+            ) : (
+              <div className="flex items-center justify-between gap-2 rounded-2xl border border-[#DFCBB4] bg-[#F6ECE0] px-3 py-2 text-[11px] font-semibold text-[#7C4D2B]">
+                <span className="flex items-center gap-1.5 min-w-0">
+                  <Navigation className="h-3.5 w-3.5 shrink-0" />
+                  <span className="truncate">Outside campus • Marked at Main Gates</span>
+                </span>
+                <button
+                  type="button"
+                  onClick={activateOutsideGateFinder}
+                  className="nutty-chip shrink-0 rounded-full border border-[#7C4D2B] bg-[#7C4D2B] px-2.5 py-1 text-[10.5px] font-bold text-[#FAF7F2] cursor-pointer"
+                >
+                  Find Gate
+                </button>
+              </div>
+            )
           ) : (
             <div className="flex items-center gap-2 rounded-2xl border border-[#CBE6D3] bg-[#E6F4EA] px-3 py-2 text-[11px] font-semibold text-[#137333]">
               <Compass className="h-3.5 w-3.5 shrink-0" />
@@ -1410,16 +1608,36 @@ export function OutdoorMapView({
 
                 {/* Live Distance, Compass Direction & Campus Area Strip */}
                 {focusedPinSpatial && (
-                  <div className="rounded-2xl border border-[#CBE6D3] bg-[#E6F4EA] px-3 py-2.5 text-[11px] space-y-1">
-                    <div className="flex items-center justify-between gap-2 font-bold text-[#137333]">
-                      <span className="flex items-center gap-1.5">
-                        <Compass className="h-3.5 w-3.5 shrink-0" />
-                        <span>Direction: {focusedPinSpatial.directionLabel}</span>
-                      </span>
-                      <span className="font-mono">
-                        {focusedPinSpatial.distanceLabel} ({focusedPinSpatial.walkMinutes}m)
-                      </span>
-                    </div>
+                  <div className="rounded-2xl border border-[#CBE6D3] bg-[#E6F4EA] px-3 py-2.5 text-[11px] space-y-1.5">
+                    {effectiveOrigin.isOutsideCampus &&
+                    effectiveOrigin.isMarkedAtGate &&
+                    focusedPin.id === 'gate_main' ? (
+                      <>
+                        <div className="flex items-center justify-between gap-2 font-bold text-[#137333]">
+                          <span className="flex items-center gap-1.5">
+                            <Compass className="h-3.5 w-3.5 shrink-0" />
+                            <span>Marked start point at Main Gates</span>
+                          </span>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={activateOutsideGateFinder}
+                          className="nutty-chip w-full rounded-xl border border-[#7C4D2B] bg-[#7C4D2B] px-3 py-1.5 text-center font-display text-[11px] font-semibold text-[#FAF7F2] cursor-pointer"
+                        >
+                          Don&apos;t know the Gate? Show Full Distance from My GPS
+                        </button>
+                      </>
+                    ) : (
+                      <div className="flex items-center justify-between gap-2 font-bold text-[#137333]">
+                        <span className="flex items-center gap-1.5">
+                          <Compass className="h-3.5 w-3.5 shrink-0" />
+                          <span>Direction: {focusedPinSpatial.directionLabel}</span>
+                        </span>
+                        <span className="font-mono">
+                          {focusedPinSpatial.distanceLabel} ({focusedPinSpatial.walkMinutes}m)
+                        </span>
+                      </div>
+                    )}
                     <div className="flex items-center gap-1.5 font-semibold text-[#1E4620]">
                       <Layers className="h-3 w-3 shrink-0" />
                       <span className="truncate">Area: {focusedPinSpatial.area.fullAreaLabel}</span>
@@ -1757,18 +1975,29 @@ export function OutdoorMapView({
                 aria-label="Starting campus location"
                 value={customOriginPinId}
                 onChange={(e) => {
-                  setCustomOriginPinId(e.target.value);
+                  const next = e.target.value;
+                  setCustomOriginPinId(next);
                   setActiveStepIndex(0);
+                  if (next === 'GATE_OUTSIDE_GPS') {
+                    activateOutsideGateFinder();
+                  } else {
+                    setRouteToGateFromOutside(false);
+                  }
                 }}
                 className="min-w-0 flex-1 rounded-full border border-[#E6DDD0] bg-[#FAF7F2] px-3 py-1 text-[11px] font-medium text-[#1F1812] outline-none"
               >
                 <option value="AUTO_GPS">
                   {gpsMode === 'LIVE' && userLocation
                     ? boundaryStatus?.isInside === false
-                      ? 'Live GPS Signal (Via Main Gates)'
+                      ? 'Marked at Main Gates (Outside Campus)'
                       : 'Live GPS Signal (Current Location)'
                     : 'Main Gates (Old & New Buildings)'}
                 </option>
+                {boundaryStatus?.isInside === false && (
+                  <option value="GATE_OUTSIDE_GPS">
+                    Don&apos;t know the Gate? My GPS → Main Gate
+                  </option>
+                )}
                 {CAMPUS_PINS.map((pin) => (
                   <option key={pin.id} value={pin.id}>
                     {pin.mapLabel || pin.name}
@@ -1776,6 +2005,34 @@ export function OutdoorMapView({
                 ))}
               </select>
             </div>
+
+            {boundaryStatus?.isInside === false && (
+              effectiveOrigin.isUsingRealOutsideGps && focusedPin?.id === 'gate_main' ? (
+                <div className="flex items-center justify-between gap-2 rounded-2xl border border-[#F2B8B5] bg-[#FCE8E6] px-2.5 py-1.5 text-[10.5px] font-semibold text-[#B3261E]">
+                  <span className="truncate">
+                    To Main Gate: {formatDistance(boundaryStatus.distanceMeters)} away
+                  </span>
+                  <button
+                    type="button"
+                    onClick={deactivateOutsideGateFinder}
+                    className="shrink-0 rounded-full border border-[#DFCBB4] bg-[#FFFFFF] px-2.5 py-0.5 text-[10px] font-bold text-[#7C4D2B] cursor-pointer"
+                  >
+                    Mark at Gate
+                  </button>
+                </div>
+              ) : (
+                <div className="flex items-center justify-between gap-2 rounded-2xl border border-[#DFCBB4] bg-[#F6ECE0] px-2.5 py-1.5 text-[10.5px] font-semibold text-[#7C4D2B]">
+                  <span className="truncate">Outside campus • Marked at Main Gates</span>
+                  <button
+                    type="button"
+                    onClick={activateOutsideGateFinder}
+                    className="shrink-0 rounded-full bg-[#7C4D2B] px-2.5 py-0.5 text-[10px] font-bold text-[#FAF7F2] cursor-pointer"
+                  >
+                    Find Gate
+                  </button>
+                </div>
+              )
+            )}
 
             {isAcquiringGps && !userLocation && (
               <div className="flex items-center gap-1.5 px-2 text-[10.5px] font-semibold text-[#0B57D0]">
@@ -1946,11 +2203,17 @@ export function OutdoorMapView({
               <span className="text-[#0F9D58]">{effectiveOrigin?.label}</span>
               <span className="mx-1.5 text-[#7D7166]">→</span>
               <span>{focusedPin.mapLabel || focusedPin.name}</span>
-              <span className="ml-2 font-mono text-[11px] text-[#0B57D0]">
-                ({formatDistance(activeRoute.totalDistanceMeters)} •{' '}
-                {activeRoute.estimatedMinutes} min
-                {focusedPinSpatial ? ` • ${focusedPinSpatial.shortDirection}` : ''})
-              </span>
+              {!(
+                effectiveOrigin.isOutsideCampus &&
+                effectiveOrigin.isMarkedAtGate &&
+                focusedPin.id === 'gate_main'
+              ) && (
+                <span className="ml-2 font-mono text-[11px] text-[#0B57D0]">
+                  ({formatDistance(activeRoute.totalDistanceMeters)} •{' '}
+                  {activeRoute.estimatedMinutes} min
+                  {focusedPinSpatial ? ` • ${focusedPinSpatial.shortDirection}` : ''})
+                </span>
+              )}
             </div>
           </div>
         )}
@@ -1987,12 +2250,20 @@ export function OutdoorMapView({
                   <span className="rounded-full bg-[#E8F0FE] px-2.5 py-0.5 text-[#0B57D0]">
                     {focusedPinSpatial?.area.zoneName ?? BUILDINGS[focusedPin.building].shortName} • {focusedPin.roomNumber}
                   </span>
-                  {activeRoute && (
+                  {effectiveOrigin.isOutsideCampus &&
+                  effectiveOrigin.isMarkedAtGate &&
+                  focusedPin.id === 'gate_main' ? (
                     <span className="text-[#137333] font-mono">
-                      {formatDistance(activeRoute.totalDistanceMeters)} •{' '}
-                      {activeRoute.estimatedMinutes} min
-                      {focusedPinSpatial ? ` • ${focusedPinSpatial.shortDirection}` : ''}
+                      Marked start point
                     </span>
+                  ) : (
+                    activeRoute && (
+                      <span className="text-[#137333] font-mono">
+                        {formatDistance(activeRoute.totalDistanceMeters)} •{' '}
+                        {activeRoute.estimatedMinutes} min
+                        {focusedPinSpatial ? ` • ${focusedPinSpatial.shortDirection}` : ''}
+                      </span>
+                    )
                   )}
                 </div>
                 <h3 className="mt-1 truncate font-display text-sm font-bold text-[#111827]">
@@ -2150,9 +2421,24 @@ export function OutdoorMapView({
                   <div className="space-y-2 text-xs">
                     {focusedPinSpatial && (
                       <div className="rounded-2xl border border-[#CBE6D3] bg-[#E6F4EA] p-2.5 space-y-1 text-[#137333]">
-                        <div className="font-bold">
-                          Direction: {focusedPinSpatial.directionLabel} • {focusedPinSpatial.distanceLabel} ({focusedPinSpatial.walkMinutes} min)
-                        </div>
+                        {effectiveOrigin.isOutsideCampus &&
+                        effectiveOrigin.isMarkedAtGate &&
+                        focusedPin.id === 'gate_main' ? (
+                          <div className="space-y-1.5">
+                            <div className="font-bold">Marked start point at Main Gates</div>
+                            <button
+                              type="button"
+                              onClick={activateOutsideGateFinder}
+                              className="w-full rounded-xl bg-[#7C4D2B] px-3 py-1.5 text-center font-display text-[11px] font-semibold text-[#FAF7F2] cursor-pointer"
+                            >
+                              Don&apos;t know the Gate? Show Full Distance from My GPS
+                            </button>
+                          </div>
+                        ) : (
+                          <div className="font-bold">
+                            Direction: {focusedPinSpatial.directionLabel} • {focusedPinSpatial.distanceLabel} ({focusedPinSpatial.walkMinutes} min)
+                          </div>
+                        )}
                         <div className="text-[11px] font-semibold text-[#1E4620]">
                           Area: {focusedPinSpatial.area.fullAreaLabel}
                         </div>

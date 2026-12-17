@@ -39,6 +39,10 @@ class MainViewModel(
     private val _navTargetPin = MutableStateFlow<CampusPin?>(null)
     val navTargetPin: StateFlow<CampusPin?> = _navTargetPin.asStateFlow()
 
+    // Dedicated opt-in flag when an outside-campus user asks to locate Main Gates from their outside GPS
+    private val _requestOutsideGateRoute = MutableStateFlow(false)
+    val requestOutsideGateRoute: StateFlow<Boolean> = _requestOutsideGateRoute.asStateFlow()
+
     // 7-Route Bus & Coaster filter state
     private val _selectedBusPointNumber = MutableStateFlow<Int?>(null)
     val selectedBusPointNumber: StateFlow<Int?> = _selectedBusPointNumber.asStateFlow()
@@ -151,9 +155,22 @@ class MainViewModel(
     }
 
     fun locatePinOutdoor(pin: CampusPin) {
+        _requestOutsideGateRoute.value = false
         _navTargetPin.value = pin
         _selectedPin.value = null
         _currentScreen.value = AppScreen.OUTDOOR_MAP
+    }
+
+    fun locateMainGateFromOutside() {
+        val gatePin = repository.getPinById("gate_main") ?: repository.allPins.value.firstOrNull()
+        _requestOutsideGateRoute.value = true
+        _navTargetPin.value = gatePin
+        _selectedPin.value = null
+        _currentScreen.value = AppScreen.OUTDOOR_MAP
+    }
+
+    fun consumeOutsideGateRoute() {
+        _requestOutsideGateRoute.value = false
     }
 
     fun locatePinById(pinId: String) {

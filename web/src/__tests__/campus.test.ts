@@ -11,6 +11,7 @@ import {
   PRESET_USER_LOCATIONS,
 } from '../data/campusData';
 import {
+  MAIN_GATES_COORD,
   calculateDistanceMeters,
   computePinSpatialInfo,
   estimateWalkMinutes,
@@ -18,6 +19,7 @@ import {
   formatCompassDirection,
   getPinCampusArea,
   getShortCompassCode,
+  resolveEffectiveOrigin,
   searchPins,
 } from '../utils/geo';
 import { classifyTurnDelta, computeCampusRoute, isOutsideCampusCoord } from '../utils/routing';
@@ -408,6 +410,43 @@ describe('BBSUTSD Web Data & Geospatial Logic', () => {
       expect(spatial.bearingDegrees).toBeGreaterThanOrEqual(0);
       expect(spatial.bearingDegrees).toBeLessThan(360);
     }
+  });
+
+  it('marks outside users from Main Gates by default and exposes huge distance only when Gate option is selected', () => {
+    const library = CAMPUS_PINS.find((p) => p.id === 'central_library')!;
+    const fallback = resolveEffectiveOrigin(null);
+    expect(fallback.coord).toEqual(MAIN_GATES_COORD);
+    expect(fallback.isOutsideCampus).toBe(false);
+    expect(fallback.isMarkedAtGate).toBe(true);
+
+    const insideLoc = { latitude: BBSUTSD_CENTER.lat, longitude: BBSUTSD_CENTER.lng, isSimulated: false, label: 'On Campus' };
+    const insideOrigin = resolveEffectiveOrigin(insideLoc, null, false);
+    expect(insideOrigin.coord.lat).toBeCloseTo(BBSUTSD_CENTER.lat, 5);
+    expect(insideOrigin.isOutsideCampus).toBe(false);
+    expect(insideOrigin.isMarkedAtGate).toBe(false);
+    expect(insideOrigin.isUsingRealOutsideGps).toBe(false);
+
+    const outsideLoc = { latitude: 27.7052, longitude: 68.8574, isSimulated: false, label: 'Sukkur' };
+    const markedAtGate = resolveEffectiveOrigin(outsideLoc, null, false);
+    expect(markedAtGate.isOutsideCampus).toBe(true);
+    expect(markedAtGate.isMarkedAtGate).toBe(true);
+    expect(markedAtGate.isUsingRealOutsideGps).toBe(false);
+    expect(markedAtGate.coord).toEqual(MAIN_GATES_COORD);
+
+    const markedLibraryDist = calculateDistanceMeters(
+      markedAtGate.coord.lat,
+      markedAtGate.coord.lng,
+      library.latitude,
+      library.longitude
+    );
+    expect(markedLibraryDist).toBeLessThan(400);
+
+    const gateOptionEnabled = resolveEffectiveOrigin(outsideLoc, null, true);
+    expect(gateOptionEnabled.isOutsideCampus).toBe(true);
+    expect(gateOptionEnabled.isMarkedAtGate).toBe(false);
+    expect(gateOptionEnabled.isUsingRealOutsideGps).toBe(true);
+    expect(gateOptionEnabled.coord.lat).toBeCloseTo(outsideLoc.latitude, 5);
+    expect(gateOptionEnabled.outsideDistanceMeters).toBeGreaterThan(10000);
   });
 });
 

@@ -174,6 +174,7 @@ fun BBSUTSDApp(viewModel: MainViewModel) {
                     repository = viewModel.repository,
                     onDismiss = { viewModel.selectPin(null) },
                     onNavigateOutdoor = { pin -> viewModel.locatePinOutdoor(pin) },
+                    onLocateMainGateFromOutside = { viewModel.locateMainGateFromOutside() },
                     onOpenBusTimings = { viewModel.openBusTimings() }
                 )
             }

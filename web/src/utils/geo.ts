@@ -186,6 +186,79 @@ export function evaluateCampusContainment(
   };
 }
 
+export const MAIN_GATES_COORD: LatLng = {
+  lat: 27.510977,
+  lng: 68.74388,
+};
+
+export interface EffectiveOriginResult {
+  coord: LatLng;
+  label: string;
+  isOutsideCampus: boolean;
+  isMarkedAtGate: boolean;
+  isUsingRealOutsideGps: boolean;
+  isLiveGps: boolean;
+  outsideDistanceMeters: number;
+}
+
+export function resolveEffectiveOrigin(
+  userLocation: { latitude: number; longitude: number; label?: string; isSimulated?: boolean } | null,
+  osmBoundary?: LatLng[] | null,
+  allowOutsideGateOrigin = false
+): EffectiveOriginResult {
+  if (!userLocation) {
+    return {
+      coord: { ...MAIN_GATES_COORD },
+      label: 'Main Gates (Old & New Buildings)',
+      isOutsideCampus: false,
+      isMarkedAtGate: true,
+      isUsingRealOutsideGps: false,
+      isLiveGps: false,
+      outsideDistanceMeters: 0,
+    };
+  }
+
+  const containment = evaluateCampusContainment(
+    userLocation.latitude,
+    userLocation.longitude,
+    osmBoundary
+  );
+
+  if (!containment.isInside) {
+    if (allowOutsideGateOrigin) {
+      return {
+        coord: { lat: userLocation.latitude, lng: userLocation.longitude },
+        label: userLocation.label || 'Your Outside GPS Location',
+        isOutsideCampus: true,
+        isMarkedAtGate: false,
+        isUsingRealOutsideGps: true,
+        isLiveGps: !userLocation.isSimulated,
+        outsideDistanceMeters: containment.distanceMeters,
+      };
+    }
+
+    return {
+      coord: { ...MAIN_GATES_COORD },
+      label: 'Main Gates (Marked for Outside GPS)',
+      isOutsideCampus: true,
+      isMarkedAtGate: true,
+      isUsingRealOutsideGps: false,
+      isLiveGps: false,
+      outsideDistanceMeters: containment.distanceMeters,
+    };
+  }
+
+  return {
+    coord: { lat: userLocation.latitude, lng: userLocation.longitude },
+    label: userLocation.label || 'Your Live Location',
+    isOutsideCampus: false,
+    isMarkedAtGate: false,
+    isUsingRealOutsideGps: false,
+    isLiveGps: !userLocation.isSimulated,
+    outsideDistanceMeters: 0,
+  };
+}
+
 export function formatDistance(meters: number): string {
   if (meters >= 1000) {
     return `${(meters / 1000).toFixed(2)} km`;

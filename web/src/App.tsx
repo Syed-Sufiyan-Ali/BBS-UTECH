@@ -42,6 +42,7 @@ export function App() {
   const [activeTab, setActiveTab] = useState<AppTab>('HOME');
   const [detailPin, setDetailPin] = useState<CampusPin | null>(null);
   const [navTargetPin, setNavTargetPin] = useState<CampusPin | null>(null);
+  const [requestOutsideGateMode, setRequestOutsideGateMode] = useState(false);
   const [selectedBusPoint, setSelectedBusPoint] = useState<number | null>(null);
   const [savedPref, setSavedPref] = useState<SavedSchedulePref>(loadSavedPref);
 
@@ -70,9 +71,20 @@ export function App() {
   }, [savedPref]);
 
   const locatePinOutdoor = useCallback((pin: CampusPin) => {
+    setRequestOutsideGateMode(false);
     setNavTargetPin(pin);
     setDetailPin(null);
     setActiveTab('OUTDOOR_MAP');
+  }, []);
+
+  const locateMainGateFromOutside = useCallback(() => {
+    const gatePin = CAMPUS_PINS.find((p) => p.id === 'gate_main');
+    if (gatePin) {
+      setRequestOutsideGateMode(true);
+      setNavTargetPin(gatePin);
+      setDetailPin(null);
+      setActiveTab('OUTDOOR_MAP');
+    }
   }, []);
 
   const locatePinById = useCallback(
@@ -91,6 +103,10 @@ export function App() {
 
   const clearNavTarget = useCallback(() => {
     setNavTargetPin(null);
+  }, []);
+
+  const consumeOutsideGateMode = useCallback(() => {
+    setRequestOutsideGateMode(false);
   }, []);
 
   return (
@@ -139,7 +155,9 @@ export function App() {
                   presets={geo.presets}
                   gpsError={geo.gpsError}
                   navTargetPin={navTargetPin}
+                  requestOutsideGateMode={requestOutsideGateMode}
                   onClearNavTarget={clearNavTarget}
+                  onConsumeOutsideGateMode={consumeOutsideGateMode}
                   onRequestLiveGps={geo.requestLiveGps}
                   onSelectPreset={geo.selectPresetLocation}
                   onOpenPinDetail={setDetailPin}
@@ -174,6 +192,7 @@ export function App() {
           userLocation={geo.currentLocation}
           onClose={() => setDetailPin(null)}
           onNavigateOutdoor={locatePinOutdoor}
+          onLocateGateFromOutside={locateMainGateFromOutside}
           onOpenBusTimings={() => openBusTimings(null)}
         />
       </div>

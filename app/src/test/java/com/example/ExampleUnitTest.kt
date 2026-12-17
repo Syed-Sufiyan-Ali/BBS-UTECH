@@ -2,6 +2,7 @@ package com.example
 
 import com.example.data.model.Building
 import com.example.data.model.FloorLevel
+import com.example.data.model.UserLocation
 import com.example.data.repository.CampusRepository
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -271,5 +272,44 @@ class ExampleUnitTest {
         assertTrue(preset.label.contains("Main Gates"))
         assertEquals(27.510977, preset.latitude, 0.0001)
         assertEquals(68.743880, preset.longitude, 0.0001)
+    }
+
+    @Test
+    fun testOutsideCampusOriginMarkedAtGateUnlessExplicitlySelected() {
+        val noGps = repository.resolveEffectiveOrigin(null, allowOutsideGateOrigin = false)
+        assertEquals(CampusRepository.MAIN_GATES_LAT, noGps.latitude, 0.00001)
+        assertEquals(CampusRepository.MAIN_GATES_LNG, noGps.longitude, 0.00001)
+        assertTrue(!noGps.isOutsideCampus)
+        assertTrue(noGps.isMarkedAtGate)
+
+        val insideLoc = UserLocation(CampusRepository.BBSUTSD_LAT, CampusRepository.BBSUTSD_LNG, false, "Inside")
+        val insideOrigin = repository.resolveEffectiveOrigin(insideLoc, allowOutsideGateOrigin = false)
+        assertTrue(!insideOrigin.isOutsideCampus)
+        assertTrue(!insideOrigin.isMarkedAtGate)
+        assertEquals(CampusRepository.BBSUTSD_LAT, insideOrigin.latitude, 0.00001)
+
+        val sukkurLoc = UserLocation(27.7052, 68.8574, false, "Sukkur")
+        val outsideMarked = repository.resolveEffectiveOrigin(sukkurLoc, allowOutsideGateOrigin = false)
+        assertTrue(outsideMarked.isOutsideCampus)
+        assertTrue(outsideMarked.isMarkedAtGate)
+        assertTrue(!outsideMarked.isUsingRealOutsideGps)
+        assertEquals(CampusRepository.MAIN_GATES_LAT, outsideMarked.latitude, 0.00001)
+        assertEquals(CampusRepository.MAIN_GATES_LNG, outsideMarked.longitude, 0.00001)
+
+        val library = repository.getPinById("central_library")!!
+        val markedDist = repository.calculateDistanceMeters(
+            outsideMarked.latitude,
+            outsideMarked.longitude,
+            library.latitude,
+            library.longitude
+        )
+        assertTrue("Marked-at-gate campus distances must stay local (<400m)", markedDist < 400.0)
+
+        val outsideGateFinder = repository.resolveEffectiveOrigin(sukkurLoc, allowOutsideGateOrigin = true)
+        assertTrue(outsideGateFinder.isOutsideCampus)
+        assertTrue(!outsideGateFinder.isMarkedAtGate)
+        assertTrue(outsideGateFinder.isUsingRealOutsideGps)
+        assertEquals(sukkurLoc.latitude, outsideGateFinder.latitude, 0.00001)
+        assertTrue(outsideGateFinder.outsideDistanceMeters > 10000)
     }
 }

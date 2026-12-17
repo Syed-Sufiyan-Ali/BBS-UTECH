@@ -380,10 +380,36 @@
     let userLng = null;
     let userAccuracy = 15;
     let customOrigin = null; // { lat, lng, label } | null
+    let allowOutsideGateRoute = false;
     let googleUserMarker = null;
     let googleUserAccuracyCircle = null;
     let leafletUserMarker = null;
     let leafletUserAccuracyCircle = null;
+
+    function updateMapBoundsRestriction(unlocked) {
+      if (mapEngine === 'google' && googleMap) {
+        if (unlocked) {
+          googleMap.setOptions({ restriction: null, minZoom: 2 });
+        } else {
+          googleMap.setOptions({
+            restriction: { latLngBounds: RESTRICT_BOUNDS, strictBounds: false },
+            minZoom: 11
+          });
+        }
+      } else if (mapEngine === 'leaflet' && leafletMap) {
+        if (unlocked) {
+          leafletMap.setMaxBounds(null);
+          leafletMap.setMinZoom(2);
+        } else {
+          const bounds = L.latLngBounds(
+            [RESTRICT_BOUNDS.south, RESTRICT_BOUNDS.west],
+            [RESTRICT_BOUNDS.north, RESTRICT_BOUNDS.east]
+          );
+          leafletMap.setMinZoom(11);
+          leafletMap.setMaxBounds(bounds);
+        }
+      }
+    }
 
     function haversineMeters(lat1, lon1, lat2, lon2) {
       const R = 6371000;
@@ -1306,6 +1332,20 @@
           }).addTo(leafletMap));
         }
 
+        if (route.isMarkedAtGate && route.originCoord) {
+          const gateOriginBadge = L.divIcon({
+            className: 'campus-leaflet-icon',
+            html: '<div style="padding:3px 9px;border-radius:9999px;background:#0F9D58;color:#FFFFFF;border:2px solid #FFFFFF;font-size:10px;font-weight:700;white-space:nowrap;transform:translate(-50%,-135%);box-shadow:0 3px 8px rgba(15,23,42,0.28);">Start • Main Gates</div>',
+            iconSize: [0, 0],
+            iconAnchor: [0, 0]
+          });
+          routeLayers.push(L.marker([route.originCoord.lat, route.originCoord.lng], {
+            icon: gateOriginBadge,
+            interactive: false,
+            zIndexOffset: 950
+          }).addTo(leafletMap));
+        }
+
         route.steps.forEach((step, idx) => {
           if (step.action === 'ARRIVE') return;
           const active = idx === activeStepIndex;
@@ -1337,17 +1377,41 @@
       if (!pin) return;
 
       const gatePin = allLandmarkPins.find(p => p.id === 'gate_main') || { lat: 27.510977, lng: 68.743880 };
-      const origLat = customOrigin ? customOrigin.lat : (userLat !== null ? userLat : gatePin.lat);
-      const origLng = customOrigin ? customOrigin.lng : (userLng !== null ? userLng : gatePin.lng);
-      const origLabel = customOrigin ? customOrigin.label : (userLat !== null ? 'Your Live GPS' : 'Main Gates (Old & New Buildings)');
+      const hasUserGps = userLat !== null && userLng !== null;
+      const isUserOutside = hasUserGps && isOutsideCampusCoord(userLat, userLng);
+      const useRealOutsideGps = Boolean(isUserOutside && allowOutsideGateRoute && pin.id === 'gate_main' && !customOrigin);
+
+      updateMapBoundsRestriction(useRealOutsideGps);
+
+      let origLat;
+      let origLng;
+      let origLabel;
+      let markedAtGate = false;
+
+      if (customOrigin) {
+        origLat = customOrigin.lat;
+        origLng = customOrigin.lng;
+        origLabel = customOrigin.label;
+      } else if (hasUserGps && (!isUserOutside || useRealOutsideGps)) {
+        origLat = userLat;
+        origLng = userLng;
+        origLabel = 'Your Live GPS';
+      } else {
+        origLat = gatePin.lat;
+        origLng = gatePin.lng;
+        origLabel = isUserOutside ? 'Main Gates (Marked for Outside GPS)' : 'Main Gates (Old & New Buildings)';
+        markedAtGate = isUserOutside;
+      }
 
       const localRoute = computeWalkableCampusRoute(origLat, origLng, origLabel, pin);
+      localRoute.isMarkedAtGate = markedAtGate;
+      localRoute.originCoord = { lat: origLat, lng: origLng };
       drawRenderedRoute(localRoute);
 
       const directDist = haversineMeters(origLat, origLng, pin.lat, pin.lng);
       const distFromCampus = haversineMeters(origLat, origLng, BBSUTSD_CENTER.lat, BBSUTSD_CENTER.lng);
-      const isOutsideCampus = isOutsideCampusCoord(origLat, origLng);
-      if (isOutsideCampus && directDist > 38 && distFromCampus <= 50000) {
+      const isOutsideOrigin = isOutsideCampusCoord(origLat, origLng);
+      if (isOutsideOrigin && directDist > 38 && distFromCampus <= 50000) {
         if (lastOsrmFetch && lastOsrmFetch.pinId === pin.id &&
             haversineMeters(lastOsrmFetch.lat, lastOsrmFetch.lng, origLat, origLng) < 12 &&
             lastOsrmFetch.route) {
@@ -1552,6 +1616,10 @@
     }
 
     function handlePinTap(pin) {
+      if (pin.id !== 'gate_main') {
+        allowOutsideGateRoute = false;
+        updateMapBoundsRestriction(false);
+      }
       selectedPinId = pin.id;
       activeStepIndex = 0;
       renderedMarkers.forEach(m => {
@@ -2115,23 +2183,61 @@
       }
     }
 
+    window.setAllowOutsideGateRoute = function(enabled) {
+      allowOutsideGateRoute = Boolean(enabled);
+      updateMapBoundsRestriction(allowOutsideGateRoute && selectedPinId === 'gate_main');
+      updateGuideLine();
+    };
+
+    window.focusGateFromOutsideGps = function() {
+      allowOutsideGateRoute = true;
+      customOrigin = null;
+      selectedPinId = 'gate_main';
+      activeStepIndex = 0;
+      const gatePin = allLandmarkPins.find(p => p.id === 'gate_main') || { lat: 27.510977, lng: 68.743880 };
+      const visibleClusters = groupOverlappingPins(allLandmarkPins.filter(matchesActiveFilters), 6);
+      expandedClusterKey = findClusterKeyForPin(visibleClusters, 'gate_main');
+      updateMapBoundsRestriction(true);
+      if (userLat !== null && userLng !== null) {
+        fitOriginAndTarget(userLat, userLng, gatePin.lat, gatePin.lng);
+      } else if (mapEngine === 'google' && googleMap) {
+        googleMap.panTo({ lat: gatePin.lat, lng: gatePin.lng });
+        googleMap.setZoom(18);
+      } else if (mapEngine === 'leaflet' && leafletMap) {
+        leafletMap.setView([gatePin.lat, gatePin.lng], 18, { animate: true });
+      }
+      renderLandmarkMarkers();
+      updateGuideLine();
+    };
+
     window.focusLandmarkPin = function(pinId) {
+      if (pinId !== 'gate_main') {
+        allowOutsideGateRoute = false;
+      }
       selectedPinId = pinId;
       activeStepIndex = 0;
       const pin = allLandmarkPins.find(p => p.id === pinId);
+      const gatePin = allLandmarkPins.find(p => p.id === 'gate_main') || { lat: 27.510977, lng: 68.743880 };
       const visibleClusters = groupOverlappingPins(allLandmarkPins.filter(matchesActiveFilters), 6);
       expandedClusterKey = findClusterKeyForPin(visibleClusters, pinId);
+      const isUserOutside = userLat !== null && userLng !== null && isOutsideCampusCoord(userLat, userLng);
+      const useRealOutsideGps = Boolean(isUserOutside && allowOutsideGateRoute && pinId === 'gate_main' && !customOrigin);
+      updateMapBoundsRestriction(useRealOutsideGps);
+
       if (pin) {
-        const origLat = customOrigin ? customOrigin.lat : userLat;
-        const origLng = customOrigin ? customOrigin.lng : userLng;
-        if (origLat !== null && origLng !== null &&
-            haversineMeters(origLat, origLng, BBSUTSD_CENTER.lat, BBSUTSD_CENTER.lng) <= 50000) {
-          fitOriginAndTarget(origLat, origLng, pin.lat, pin.lng);
-        } else if (mapEngine === 'google' && googleMap) {
-          googleMap.panTo({ lat: pin.lat, lng: pin.lng });
-          googleMap.setZoom(18);
-        } else if (mapEngine === 'leaflet' && leafletMap) {
-          leafletMap.setView([pin.lat, pin.lng], 18, { animate: true });
+        if (useRealOutsideGps && userLat !== null && userLng !== null) {
+          fitOriginAndTarget(userLat, userLng, pin.lat, pin.lng);
+        } else {
+          const origLat = customOrigin ? customOrigin.lat : (isUserOutside ? gatePin.lat : userLat);
+          const origLng = customOrigin ? customOrigin.lng : (isUserOutside ? gatePin.lng : userLng);
+          if (origLat !== null && origLng !== null && haversineMeters(origLat, origLng, pin.lat, pin.lng) >= 8) {
+            fitOriginAndTarget(origLat, origLng, pin.lat, pin.lng);
+          } else if (mapEngine === 'google' && googleMap) {
+            googleMap.panTo({ lat: pin.lat, lng: pin.lng });
+            googleMap.setZoom(18);
+          } else if (mapEngine === 'leaflet' && leafletMap) {
+            leafletMap.setView([pin.lat, pin.lng], 18, { animate: true });
+          }
         }
       }
       renderLandmarkMarkers();
@@ -2166,6 +2272,8 @@
       selectedPinId = null;
       expandedClusterKey = null;
       activeStepIndex = 0;
+      allowOutsideGateRoute = false;
+      updateMapBoundsRestriction(false);
       renderLandmarkMarkers();
       updateGuideLine();
     };
@@ -2180,65 +2288,72 @@
 
     window.reachUserLocationIfNear = function(fitRouteIfSelected) {
       if (userLat === null || userLng === null) return;
-      const distFromCampus = haversineMeters(userLat, userLng, BBSUTSD_CENTER.lat, BBSUTSD_CENTER.lng);
-      const pin = selectedPinId ? allLandmarkPins.find(p => p.id === selectedPinId) : null;
-      if (fitRouteIfSelected && pin && distFromCampus <= 50000) {
-        fitOriginAndTarget(userLat, userLng, pin.lat, pin.lng);
-        return;
-      }
       const status = evaluateCampusContainment(userLat, userLng);
+      const pin = selectedPinId ? allLandmarkPins.find(p => p.id === selectedPinId) : null;
+      const gatePin = allLandmarkPins.find(p => p.id === 'gate_main') || { lat: 27.510977, lng: 68.743880 };
+
       if (status.isInside) {
-        if (mapEngine === 'google' && googleMap) {
+        if (fitRouteIfSelected && pin) {
+          fitOriginAndTarget(userLat, userLng, pin.lat, pin.lng);
+        } else if (mapEngine === 'google' && googleMap) {
           googleMap.panTo({ lat: userLat, lng: userLng });
           googleMap.setZoom(18);
         } else if (mapEngine === 'leaflet' && leafletMap) {
           leafletMap.setView([userLat, userLng], 18, { animate: true });
         }
-      } else if (distFromCampus <= 30000) {
-        fitOriginAndTarget(userLat, userLng, BBSUTSD_CENTER.lat, BBSUTSD_CENTER.lng);
+        return;
+      }
+
+      if (allowOutsideGateRoute && selectedPinId === 'gate_main' && pin) {
+        updateMapBoundsRestriction(true);
+        fitOriginAndTarget(userLat, userLng, pin.lat, pin.lng);
+        return;
+      }
+
+      if (fitRouteIfSelected && pin && pin.id !== 'gate_main') {
+        fitOriginAndTarget(gatePin.lat, gatePin.lng, pin.lat, pin.lng);
+      } else {
+        fitAllCampusPins(true);
       }
     };
 
     window.recenterOnUser = function() {
       if (userLat === null || userLng === null) return;
       const status = evaluateCampusContainment(userLat, userLng);
-      const distFromCampus = haversineMeters(userLat, userLng, BBSUTSD_CENTER.lat, BBSUTSD_CENTER.lng);
       const pin = selectedPinId ? allLandmarkPins.find(p => p.id === selectedPinId) : null;
-
-      if (pin && distFromCampus <= 50000) {
-        fitOriginAndTarget(userLat, userLng, pin.lat, pin.lng);
-        if (!status.isInside && window.AndroidBridge && window.AndroidBridge.onOutsideCampusAlert) {
-          window.AndroidBridge.onOutsideCampusAlert(status.distanceMeters);
-        }
-        return;
-      }
+      const gatePin = allLandmarkPins.find(p => p.id === 'gate_main') || { lat: 27.510977, lng: 68.743880 };
 
       if (status.isInside) {
-        if (mapEngine === 'google' && googleMap) {
+        if (pin) {
+          fitOriginAndTarget(userLat, userLng, pin.lat, pin.lng);
+        } else if (mapEngine === 'google' && googleMap) {
           googleMap.panTo({ lat: userLat, lng: userLng });
           googleMap.setZoom(18);
         } else if (mapEngine === 'leaflet' && leafletMap) {
           leafletMap.setView([userLat, userLng], 18, { animate: true });
         }
-      } else if (distFromCampus <= 30000) {
-        fitOriginAndTarget(userLat, userLng, BBSUTSD_CENTER.lat, BBSUTSD_CENTER.lng);
-        if (window.AndroidBridge && window.AndroidBridge.onOutsideCampusAlert) {
-          window.AndroidBridge.onOutsideCampusAlert(status.distanceMeters);
-        }
+        return;
+      }
+
+      if (allowOutsideGateRoute && selectedPinId === 'gate_main' && pin) {
+        updateMapBoundsRestriction(true);
+        fitOriginAndTarget(userLat, userLng, pin.lat, pin.lng);
+        return;
+      }
+
+      if (pin && pin.id !== 'gate_main') {
+        fitOriginAndTarget(gatePin.lat, gatePin.lng, pin.lat, pin.lng);
       } else {
-        if (mapEngine === 'google' && googleMap) {
-          googleMap.panTo({ lat: userLat, lng: userLng });
-          googleMap.setZoom(15);
-        } else if (mapEngine === 'leaflet' && leafletMap) {
-          leafletMap.setView([userLat, userLng], 15, { animate: true });
-        }
-        if (window.AndroidBridge && window.AndroidBridge.onOutsideCampusAlert) {
-          window.AndroidBridge.onOutsideCampusAlert(status.distanceMeters);
-        }
+        fitAllCampusPins(true);
+      }
+      if (window.AndroidBridge && window.AndroidBridge.onOutsideCampusAlert) {
+        window.AndroidBridge.onOutsideCampusAlert(status.distanceMeters);
       }
     };
 
     window.recenterCampus = function() {
+      allowOutsideGateRoute = false;
+      updateMapBoundsRestriction(false);
       if (allLandmarkPins.length >= 2) {
         fitAllCampusPins(true);
       } else if (mapEngine === 'google' && googleMap) {
@@ -2247,6 +2362,7 @@
       } else if (mapEngine === 'leaflet' && leafletMap) {
         leafletMap.setView([BBSUTSD_CENTER.lat, BBSUTSD_CENTER.lng], 17, { animate: true });
       }
+      updateGuideLine();
     };
 
     window.setMapTypeMode = function(mode) {
@@ -2274,8 +2390,9 @@
     };
 
     window.zoomOutMap = function() {
+      const floorZoom = (allowOutsideGateRoute && selectedPinId === 'gate_main') ? 2 : 11;
       if (mapEngine === 'google' && googleMap) {
-        googleMap.setZoom(Math.max(11, (googleMap.getZoom() || 17) - 1));
+        googleMap.setZoom(Math.max(floorZoom, (googleMap.getZoom() || 17) - 1));
       } else if (mapEngine === 'leaflet' && leafletMap) {
         leafletMap.zoomOut();
       }

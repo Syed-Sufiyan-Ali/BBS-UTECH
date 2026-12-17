@@ -228,6 +228,7 @@ fun OutdoorMapScreen(
 ) {
     val allPins by viewModel.repository.allPins.collectAsState()
     val navTargetPin by viewModel.navTargetPin.collectAsState()
+    val requestOutsideGateRoute by viewModel.requestOutsideGateRoute.collectAsState()
     val userLocation by viewModel.locationHelper.currentLocation.collectAsState()
     val hasPermission by viewModel.locationHelper.hasLocationPermission.collectAsState()
     val isGpsActive by viewModel.locationHelper.isGpsActive.collectAsState()
@@ -244,6 +245,7 @@ fun OutdoorMapScreen(
     var distanceFromBoundaryMeters by remember { mutableIntStateOf(0) }
     var osmRoadCount by remember { mutableIntStateOf(0) }
     var showOutsideBannerNotice by remember { mutableStateOf(false) }
+    var routeToGateFromOutside by rememberSaveable { mutableStateOf(false) }
 
     var selectedFilter by remember { mutableStateOf(MapFilterTab.ALL) }
     var searchText by remember { mutableStateOf("") }
@@ -335,16 +337,31 @@ fun OutdoorMapScreen(
         }
     }
 
-    LaunchedEffect(navTargetPin, isMapLoaded, isEngineReady) {
+    LaunchedEffect(isInsideBoundary) {
+        if (isInsideBoundary == true && routeToGateFromOutside) {
+            routeToGateFromOutside = false
+        }
+    }
+
+    LaunchedEffect(navTargetPin, requestOutsideGateRoute, isMapLoaded, isEngineReady) {
         val target = navTargetPin
         if (target != null && (isMapLoaded || isEngineReady)) {
             focusedMapPin = target
             selectedFilter = MapFilterTab.ALL
             searchText = ""
-            webViewInstance?.evaluateJavascript(
-                "focusLandmarkPin(${JSONObject.quote(target.id)});",
-                null
-            )
+            if (requestOutsideGateRoute && target.id == "gate_main") {
+                routeToGateFromOutside = true
+                webViewInstance?.evaluateJavascript("focusGateFromOutsideGps();", null)
+                viewModel.consumeOutsideGateRoute()
+            } else {
+                if (target.id != "gate_main") {
+                    routeToGateFromOutside = false
+                }
+                webViewInstance?.evaluateJavascript(
+                    "focusLandmarkPin(${JSONObject.quote(target.id)});",
+                    null
+                )
+            }
             viewModel.setNavTarget(null)
         }
     }
@@ -471,6 +488,9 @@ fun OutdoorMapScreen(
                             },
                             onPinSelectedCallback = { pinId ->
                                 post {
+                                    if (pinId != "gate_main") {
+                                        routeToGateFromOutside = false
+                                    }
                                     focusedMapPin = if (pinId.isBlank()) null
                                     else viewModel.repository.getPinById(pinId)
                                     activeRouteStepIdx = 0
@@ -608,10 +628,11 @@ fun OutdoorMapScreen(
                                                 )
                                             )
                                         } else {
+                                            routeToGateFromOutside = false
                                             pendingReachOnGps = true
                                             viewModel.locationHelper.startLocationUpdates()
                                             viewModel.locationHelper.requestFreshLocationFix()
-                                            webViewInstance?.evaluateJavascript("recenterOnUser();", null)
+                                            webViewInstance?.evaluateJavascript("setAllowOutsideGateRoute(false);recenterOnUser();", null)
                                         }
                                     }
                                     .testTag("gps_status_pill")
@@ -803,37 +824,136 @@ fun OutdoorMapScreen(
                         }
 
                         isInsideBoundary == false -> {
-                            val formattedDist = if (distanceFromBoundaryMeters >= 1000) {
-                                String.format("%.2f km", distanceFromBoundaryMeters / 1000.0)
-                            } else {
-                                "$distanceFromBoundaryMeters m"
-                            }
-                            Surface(
-                                color = CampusCrimsonTint,
-                                shape = RoundedCornerShape(50),
-                                border = BorderStroke(1.dp, CampusCrimsonBorder),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .testTag("outside_boundary_indicator")
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
-                                    verticalAlignment = Alignment.CenterVertically
+                            val gatePin = viewModel.repository.getPinById("gate_main") ?: allPins.firstOrNull()
+                            if (routeToGateFromOutside && focusedMapPin?.id == "gate_main") {
+                                val formattedDist = if (distanceFromBoundaryMeters >= 1000) {
+                                    String.format("%.2f km", distanceFromBoundaryMeters / 1000.0)
+                                } else {
+                                    "$distanceFromBoundaryMeters m"
+                                }
+                                Surface(
+                                    color = CampusCrimsonTint,
+                                    shape = RoundedCornerShape(50),
+                                    border = BorderStroke(1.dp, CampusCrimsonBorder),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("outside_boundary_indicator")
                                 ) {
-                                    Icon(
-                                        imageVector = Icons.Default.WarningAmber,
-                                        contentDescription = "Outside University Boundary",
-                                        tint = CampusCrimson,
-                                        modifier = Modifier.size(15.dp)
-                                    )
-                                    Spacer(modifier = Modifier.width(8.dp))
-                                    Text(
-                                        text = "Outside campus boundary • $formattedDist away",
-                                        fontFamily = BodyFontFamily,
-                                        color = CampusCrimson,
-                                        fontWeight = FontWeight.SemiBold,
-                                        fontSize = 11.5.sp
-                                    )
+                                    Row(
+                                        modifier = Modifier.padding(start = 12.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.weight(1f),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Default.WarningAmber,
+                                                contentDescription = "Route to Main Gate",
+                                                tint = CampusCrimson,
+                                                modifier = Modifier.size(15.dp)
+                                            )
+                                            Spacer(modifier = Modifier.width(6.dp))
+                                            Text(
+                                                text = "To Main Gate • $formattedDist away",
+                                                fontFamily = BodyFontFamily,
+                                                color = CampusCrimson,
+                                                fontWeight = FontWeight.SemiBold,
+                                                fontSize = 11.5.sp,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        OutlinedButton(
+                                            onClick = {
+                                                routeToGateFromOutside = false
+                                                webViewInstance?.evaluateJavascript("setAllowOutsideGateRoute(false);recenterCampus();", null)
+                                            },
+                                            shape = RoundedCornerShape(50),
+                                            border = BorderStroke(1.dp, HazelnutBorder),
+                                            colors = ButtonDefaults.outlinedButtonColors(
+                                                containerColor = PureSurface,
+                                                contentColor = RoastedWalnut
+                                            ),
+                                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                                            modifier = Modifier
+                                                .heightIn(min = 48.dp)
+                                                .testTag("mark_at_gate_button")
+                                        ) {
+                                            Text(
+                                                text = "Mark at Gate",
+                                                fontFamily = BodyFontFamily,
+                                                fontSize = 11.sp,
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                        }
+                                    }
+                                }
+                            } else {
+                                Surface(
+                                    color = ToastedCreamTint,
+                                    shape = RoundedCornerShape(50),
+                                    border = BorderStroke(1.dp, HazelnutBorder),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("outside_boundary_indicator")
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(start = 12.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.weight(1f),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Default.Navigation,
+                                                contentDescription = "Marked at Main Gates",
+                                                tint = RoastedWalnut,
+                                                modifier = Modifier.size(15.dp)
+                                            )
+                                            Spacer(modifier = Modifier.width(6.dp))
+                                            Text(
+                                                text = "Outside campus • Marked at Main Gates",
+                                                fontFamily = BodyFontFamily,
+                                                color = RoastedWalnut,
+                                                fontWeight = FontWeight.SemiBold,
+                                                fontSize = 11.5.sp,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Button(
+                                            onClick = {
+                                                routeToGateFromOutside = true
+                                                focusedMapPin = gatePin
+                                                showQuickPinsList = false
+                                                searchText = ""
+                                                selectedFilter = MapFilterTab.ALL
+                                                webViewInstance?.evaluateJavascript("focusGateFromOutsideGps();", null)
+                                            },
+                                            colors = ButtonDefaults.buttonColors(
+                                                containerColor = RoastedWalnut,
+                                                contentColor = PureWhite
+                                            ),
+                                            shape = RoundedCornerShape(50),
+                                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                                            modifier = Modifier
+                                                .heightIn(min = 48.dp)
+                                                .testTag("find_main_gate_button")
+                                        ) {
+                                            Text(
+                                                text = "Find Gate",
+                                                fontFamily = BodyFontFamily,
+                                                fontSize = 11.sp,
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -920,10 +1040,22 @@ fun OutdoorMapScreen(
                 ) {
                     LazyColumn {
                         items(searchSuggestions, key = { it.id }) { pin ->
-                            val oLat = userLocation?.latitude ?: 27.510977
-                            val oLng = userLocation?.longitude ?: 68.743880
+                            val resolvedOrigin = viewModel.repository.resolveEffectiveOrigin(
+                                userLocation = userLocation,
+                                allowOutsideGateOrigin = (routeToGateFromOutside && pin.id == "gate_main"),
+                                osmInsideOverride = isInsideBoundary,
+                                osmDistanceOverride = distanceFromBoundaryMeters
+                            )
+                            val oLat = resolvedOrigin.latitude
+                            val oLng = resolvedOrigin.longitude
                             val dMeters = viewModel.repository.calculateDistanceMeters(oLat, oLng, pin.latitude, pin.longitude).roundToInt()
-                            val dStr = if (dMeters >= 1000) String.format("%.2f km", dMeters / 1000.0) else "$dMeters m"
+                            val dStr = if (resolvedOrigin.isOutsideCampus && resolvedOrigin.isMarkedAtGate && pin.id == "gate_main") {
+                                "Marked start"
+                            } else if (dMeters >= 1000) {
+                                String.format("%.2f km", dMeters / 1000.0)
+                            } else {
+                                "$dMeters m"
+                            }
                             val dirShort = viewModel.repository.formatShortCompass(
                                 viewModel.repository.calculateBearing(oLat, oLng, pin.latitude, pin.longitude)
                             )
@@ -932,6 +1064,9 @@ fun OutdoorMapScreen(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clickable {
+                                        if (pin.id != "gate_main") {
+                                            routeToGateFromOutside = false
+                                        }
                                         focusedMapPin = pin
                                         searchText = ""
                                         showQuickPinsList = false
@@ -987,10 +1122,22 @@ fun OutdoorMapScreen(
                 ) {
                     LazyColumn {
                         items(allPins, key = { it.id }) { pin ->
-                            val oLat = userLocation?.latitude ?: 27.510977
-                            val oLng = userLocation?.longitude ?: 68.743880
+                            val resolvedOrigin = viewModel.repository.resolveEffectiveOrigin(
+                                userLocation = userLocation,
+                                allowOutsideGateOrigin = (routeToGateFromOutside && pin.id == "gate_main"),
+                                osmInsideOverride = isInsideBoundary,
+                                osmDistanceOverride = distanceFromBoundaryMeters
+                            )
+                            val oLat = resolvedOrigin.latitude
+                            val oLng = resolvedOrigin.longitude
                             val dMeters = viewModel.repository.calculateDistanceMeters(oLat, oLng, pin.latitude, pin.longitude).roundToInt()
-                            val dStr = if (dMeters >= 1000) String.format("%.2f km", dMeters / 1000.0) else "$dMeters m"
+                            val dStr = if (resolvedOrigin.isOutsideCampus && resolvedOrigin.isMarkedAtGate && pin.id == "gate_main") {
+                                "Marked start"
+                            } else if (dMeters >= 1000) {
+                                String.format("%.2f km", dMeters / 1000.0)
+                            } else {
+                                "$dMeters m"
+                            }
                             val dirShort = viewModel.repository.formatShortCompass(
                                 viewModel.repository.calculateBearing(oLat, oLng, pin.latitude, pin.longitude)
                             )
@@ -999,6 +1146,9 @@ fun OutdoorMapScreen(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clickable {
+                                        if (pin.id != "gate_main") {
+                                            routeToGateFromOutside = false
+                                        }
                                         focusedMapPin = pin
                                         showQuickPinsList = false
                                         selectedFilter = MapFilterTab.ALL
@@ -1054,7 +1204,7 @@ fun OutdoorMapScreen(
                     modifier = Modifier.shadow(4.dp, RoundedCornerShape(50))
                 ) {
                     Text(
-                        text = "Located outside campus perimeter — routes approach via Main Gates.",
+                        text = "Outside campus — location marked from Main Gates. Tap 'Find Gate' if needed.",
                         fontFamily = BodyFontFamily,
                         color = InkBlack,
                         fontSize = 12.sp,
@@ -1156,10 +1306,11 @@ fun OutdoorMapScreen(
                         )
                     )
                 } else {
+                    routeToGateFromOutside = false
                     pendingReachOnGps = true
                     viewModel.locationHelper.startLocationUpdates()
                     viewModel.locationHelper.requestFreshLocationFix()
-                    webViewInstance?.evaluateJavascript("recenterOnUser();", null)
+                    webViewInstance?.evaluateJavascript("setAllowOutsideGateRoute(false);recenterOnUser();", null)
                 }
             }
 
@@ -1170,7 +1321,10 @@ fun OutdoorMapScreen(
                 borderColor = HazelnutBorder,
                 bgColor = PureSurface,
                 testTag = "campus_center_button"
-            ) { webViewInstance?.evaluateJavascript("recenterCampus();", null) }
+            ) {
+                routeToGateFromOutside = false
+                webViewInstance?.evaluateJavascript("recenterCampus();", null)
+            }
         }
 
         // 4. Bottom Selected Landmark Sheet Card OR Minimalist Legend Pill
@@ -1185,8 +1339,14 @@ fun OutdoorMapScreen(
                 PinCategory.TRANSPORT_GATE -> CampusEmeraldDark
                 PinCategory.ACADEMIC -> SlateGray
             }
-            val originLat = userLocation?.latitude ?: 27.510977
-            val originLng = userLocation?.longitude ?: 68.743880
+            val resolvedOrigin = viewModel.repository.resolveEffectiveOrigin(
+                userLocation = userLocation,
+                allowOutsideGateOrigin = (routeToGateFromOutside && activePin.id == "gate_main"),
+                osmInsideOverride = isInsideBoundary,
+                osmDistanceOverride = distanceFromBoundaryMeters
+            )
+            val originLat = resolvedOrigin.latitude
+            val originLng = resolvedOrigin.longitude
             val straightDistMeters = viewModel.repository.calculateDistanceMeters(
                 originLat,
                 originLng,
@@ -1203,6 +1363,7 @@ fun OutdoorMapScreen(
             val directionLabel = viewModel.repository.formatCompassDirection(bearingDeg)
             val shortDir = viewModel.repository.formatShortCompass(bearingDeg)
             val areaSummary = viewModel.repository.getCampusAreaSummary(activePin)
+            val isMarkedGatePinCard = resolvedOrigin.isOutsideCampus && resolvedOrigin.isMarkedAtGate && activePin.id == "gate_main"
 
             Surface(
                 modifier = Modifier
@@ -1243,27 +1404,37 @@ fun OutdoorMapScreen(
                                     )
                                 }
                                 Spacer(modifier = Modifier.width(8.dp))
-                                val distStr = if (distMeters >= 1000) {
-                                    String.format("%.2f km", distMeters / 1000.0)
-                                } else {
-                                    "$distMeters m"
-                                }
-                                val walkMins = max(1, (distMeters / 75.0).roundToInt())
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Icon(
-                                        imageVector = Icons.Default.DirectionsWalk,
-                                        contentDescription = null,
-                                        tint = CampusEmeraldDark,
-                                        modifier = Modifier.size(14.dp)
-                                    )
-                                    Spacer(modifier = Modifier.width(3.dp))
+                                if (isMarkedGatePinCard) {
                                     Text(
-                                        text = "$distStr ($walkMins min) • $shortDir",
+                                        text = "Marked start point",
                                         fontFamily = BodyFontFamily,
                                         color = CampusEmeraldDark,
                                         fontSize = 11.5.sp,
                                         fontWeight = FontWeight.SemiBold
                                     )
+                                } else {
+                                    val distStr = if (distMeters >= 1000) {
+                                        String.format("%.2f km", distMeters / 1000.0)
+                                    } else {
+                                        "$distMeters m"
+                                    }
+                                    val walkMins = max(1, (distMeters / 75.0).roundToInt())
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Icon(
+                                            imageVector = Icons.Default.DirectionsWalk,
+                                            contentDescription = null,
+                                            tint = CampusEmeraldDark,
+                                            modifier = Modifier.size(14.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(3.dp))
+                                        Text(
+                                            text = "$distStr ($walkMins min) • $shortDir",
+                                            fontFamily = BodyFontFamily,
+                                            color = CampusEmeraldDark,
+                                            fontSize = 11.5.sp,
+                                            fontWeight = FontWeight.SemiBold
+                                        )
+                                    }
                                 }
                             }
                             Spacer(modifier = Modifier.height(7.dp))
@@ -1287,6 +1458,7 @@ fun OutdoorMapScreen(
                         }
                         IconButton(
                             onClick = {
+                                routeToGateFromOutside = false
                                 focusedMapPin = null
                                 webViewInstance?.evaluateJavascript("clearSelectedPin();", null)
                             },
@@ -1312,7 +1484,7 @@ fun OutdoorMapScreen(
                     ) {
                         Column(
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
@@ -1325,7 +1497,17 @@ fun OutdoorMapScreen(
                                     modifier = Modifier.size(14.dp)
                                 )
                                 Text(
-                                    text = "Direction: $directionLabel ${if (userLocation != null) "from your GPS" else "from Main Gates"}",
+                                    text = if (isMarkedGatePinCard) {
+                                        "Outside campus • Location marked at Main Gates"
+                                    } else {
+                                        val originDesc = when {
+                                            resolvedOrigin.isMarkedAtGate && resolvedOrigin.isOutsideCampus -> "from Main Gates"
+                                            resolvedOrigin.isUsingRealOutsideGps -> "from your outside GPS"
+                                            userLocation != null -> "from your GPS"
+                                            else -> "from Main Gates"
+                                        }
+                                        "Direction: $directionLabel $originDesc"
+                                    },
                                     fontFamily = BodyFontFamily,
                                     color = CampusEmeraldDark,
                                     fontSize = 11.5.sp,
@@ -1353,6 +1535,30 @@ fun OutdoorMapScreen(
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
+                            }
+                            if (isMarkedGatePinCard) {
+                                Button(
+                                    onClick = {
+                                        routeToGateFromOutside = true
+                                        webViewInstance?.evaluateJavascript("focusGateFromOutsideGps();", null)
+                                    },
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = RoastedWalnut,
+                                        contentColor = PureWhite
+                                    ),
+                                    shape = RoundedCornerShape(50),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .heightIn(min = 48.dp)
+                                        .testTag("card_find_gate_from_outside_button")
+                                ) {
+                                    Text(
+                                        text = "Don't know the Gate? Show Full Distance from My GPS",
+                                        fontFamily = BodyFontFamily,
+                                        fontSize = 11.5.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
                             }
                         }
                     }

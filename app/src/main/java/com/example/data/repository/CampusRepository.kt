@@ -26,12 +26,24 @@ class CampusRepository {
     companion object {
         const val BBSUTSD_LAT = 27.5108
         const val BBSUTSD_LNG = 68.7416
+        const val MAIN_GATES_LAT = 27.510977
+        const val MAIN_GATES_LNG = 68.743880
         const val CAMPUS_RADIUS_METERS = 360.0 // Full campus grounds span
 
         val PRESET_USER_LOCATIONS = listOf(
-            UserLocation(27.510977, 68.743880, true, "Main Gates (Old & New Buildings)")
+            UserLocation(MAIN_GATES_LAT, MAIN_GATES_LNG, true, "Main Gates (Old & New Buildings)")
         )
     }
+
+    data class EffectiveOriginResult(
+        val latitude: Double,
+        val longitude: Double,
+        val label: String,
+        val isOutsideCampus: Boolean,
+        val isMarkedAtGate: Boolean,
+        val isUsingRealOutsideGps: Boolean,
+        val outsideDistanceMeters: Int
+    )
 
     private val _allPins = MutableStateFlow<List<CampusPin>>(generateCampusPins())
     val allPins: StateFlow<List<CampusPin>> = _allPins.asStateFlow()
@@ -153,6 +165,81 @@ class CampusRepository {
             pin.floor.displayName
         }
         return "${getCampusZoneName(pin)} • $floorText"
+    }
+
+    fun isOutsideCampus(lat: Double, lng: Double): Boolean {
+        val centerDist = calculateDistanceMeters(lat, lng, BBSUTSD_LAT, BBSUTSD_LNG)
+        return centerDist > CAMPUS_RADIUS_METERS
+    }
+
+    fun resolveEffectiveOrigin(
+        userLocation: UserLocation?,
+        allowOutsideGateOrigin: Boolean = false,
+        osmInsideOverride: Boolean? = null,
+        osmDistanceOverride: Int? = null
+    ): EffectiveOriginResult {
+        if (userLocation == null) {
+            return EffectiveOriginResult(
+                latitude = MAIN_GATES_LAT,
+                longitude = MAIN_GATES_LNG,
+                label = "Main Gates (Old & New Buildings)",
+                isOutsideCampus = false,
+                isMarkedAtGate = true,
+                isUsingRealOutsideGps = false,
+                outsideDistanceMeters = 0
+            )
+        }
+
+        val centerDist = calculateDistanceMeters(
+            userLocation.latitude,
+            userLocation.longitude,
+            BBSUTSD_LAT,
+            BBSUTSD_LNG
+        )
+        val isOutside = if (osmInsideOverride != null) {
+            !osmInsideOverride
+        } else {
+            centerDist > CAMPUS_RADIUS_METERS
+        }
+        val outsideDist = if (!isOutside) {
+            0
+        } else {
+            osmDistanceOverride ?: (centerDist - CAMPUS_RADIUS_METERS).roundToInt().coerceAtLeast(1)
+        }
+
+        if (isOutside) {
+            return if (allowOutsideGateOrigin) {
+                EffectiveOriginResult(
+                    latitude = userLocation.latitude,
+                    longitude = userLocation.longitude,
+                    label = userLocation.label.ifBlank { "Your Outside GPS Location" },
+                    isOutsideCampus = true,
+                    isMarkedAtGate = false,
+                    isUsingRealOutsideGps = true,
+                    outsideDistanceMeters = outsideDist
+                )
+            } else {
+                EffectiveOriginResult(
+                    latitude = MAIN_GATES_LAT,
+                    longitude = MAIN_GATES_LNG,
+                    label = "Main Gates (Marked for Outside GPS)",
+                    isOutsideCampus = true,
+                    isMarkedAtGate = true,
+                    isUsingRealOutsideGps = false,
+                    outsideDistanceMeters = outsideDist
+                )
+            }
+        }
+
+        return EffectiveOriginResult(
+            latitude = userLocation.latitude,
+            longitude = userLocation.longitude,
+            label = userLocation.label.ifBlank { "Your Live Location" },
+            isOutsideCampus = false,
+            isMarkedAtGate = false,
+            isUsingRealOutsideGps = false,
+            outsideDistanceMeters = 0
+        )
     }
 
     private fun generateCampusPins(): List<CampusPin> {

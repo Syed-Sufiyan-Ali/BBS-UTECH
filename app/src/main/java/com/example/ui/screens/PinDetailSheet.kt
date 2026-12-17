@@ -42,6 +42,10 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -85,12 +89,19 @@ fun PinDetailSheet(
     repository: CampusRepository,
     onDismiss: () -> Unit,
     onNavigateOutdoor: (CampusPin) -> Unit,
+    onLocateMainGateFromOutside: (() -> Unit)? = null,
     onOpenBusTimings: (() -> Unit)? = null
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val isGatePin = pin.id == "gate_main"
+    var measureGateFromOutsideGps by remember(pin.id) { mutableStateOf(false) }
 
-    val originLat = userLocation?.latitude ?: 27.510977
-    val originLng = userLocation?.longitude ?: 68.743880
+    val effectiveOrigin = repository.resolveEffectiveOrigin(
+        userLocation = userLocation,
+        allowOutsideGateOrigin = isGatePin && measureGateFromOutsideGps
+    )
+    val originLat = effectiveOrigin.latitude
+    val originLng = effectiveOrigin.longitude
     val distanceMeters = repository.calculateDistanceMeters(
         originLat,
         originLng,
@@ -105,6 +116,7 @@ fun PinDetailSheet(
     )
     val directionLabel = repository.formatCompassDirection(bearingDeg)
     val areaSummary = repository.getCampusAreaSummary(pin)
+    val isMarkedGateView = effectiveOrigin.isOutsideCampus && effectiveOrigin.isMarkedAtGate && isGatePin
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -235,17 +247,22 @@ fun PinDetailSheet(
                             val distText = if (distanceMeters < 1000) "$distanceMeters m away" else String.format("%.1f km away", distanceMeters / 1000f)
                             val walkTime = "${maxOf(1, (distanceMeters / 75.0).toInt())} min walk"
                             Text(
-                                text = "$distText • $walkTime",
+                                text = if (isMarkedGateView) "Marked start point at Main Gates" else "$distText • $walkTime",
                                 fontFamily = DisplayFontFamily,
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 13.5.sp,
                                 color = CampusEmeraldDark
                             )
                             Text(
-                                text = if (userLocation != null && !userLocation.isSimulated) {
-                                    "From your live GPS location"
-                                } else {
-                                    "From ${userLocation?.label ?: "Main Gates (Old & New Buildings)"}"
+                                text = when {
+                                    effectiveOrigin.isOutsideCampus && effectiveOrigin.isMarkedAtGate ->
+                                        "Outside campus • Location marked from Main Gates"
+                                    effectiveOrigin.isUsingRealOutsideGps ->
+                                        "From your outside GPS location to Main Gate"
+                                    userLocation != null && !userLocation.isSimulated ->
+                                        "From your live GPS location"
+                                    else ->
+                                        "From ${effectiveOrigin.label}"
                                 },
                                 fontFamily = BodyFontFamily,
                                 fontSize = 11.5.sp,
@@ -256,23 +273,25 @@ fun PinDetailSheet(
 
                     HorizontalDivider(color = CampusEmeraldBorder.copy(alpha = 0.65f))
 
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Explore,
-                            contentDescription = null,
-                            tint = CampusEmeraldDark,
-                            modifier = Modifier.size(15.dp)
-                        )
-                        Text(
-                            text = "Direction: $directionLabel",
-                            fontFamily = BodyFontFamily,
-                            fontWeight = FontWeight.SemiBold,
-                            fontSize = 12.sp,
-                            color = CampusEmeraldDark
-                        )
+                    if (!isMarkedGateView) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Explore,
+                                contentDescription = null,
+                                tint = CampusEmeraldDark,
+                                modifier = Modifier.size(15.dp)
+                            )
+                            Text(
+                                text = "Direction: $directionLabel",
+                                fontFamily = BodyFontFamily,
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 12.sp,
+                                color = CampusEmeraldDark
+                            )
+                        }
                     }
 
                     Row(
@@ -292,6 +311,40 @@ fun PinDetailSheet(
                             fontSize = 11.5.sp,
                             color = InkBlack.copy(alpha = 0.85f)
                         )
+                    }
+
+                    if (effectiveOrigin.isOutsideCampus && (isGatePin || onLocateMainGateFromOutside != null)) {
+                        OutlinedButton(
+                            onClick = {
+                                if (isGatePin) {
+                                    measureGateFromOutsideGps = !measureGateFromOutsideGps
+                                } else {
+                                    onDismiss()
+                                    onLocateMainGateFromOutside?.invoke()
+                                }
+                            },
+                            shape = RoundedCornerShape(50),
+                            border = BorderStroke(1.dp, HazelnutBorder),
+                            colors = ButtonDefaults.outlinedButtonColors(
+                                containerColor = PureSurface,
+                                contentColor = RoastedWalnut
+                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(48.dp)
+                                .testTag("find_main_gate_from_sheet_button")
+                        ) {
+                            Text(
+                                text = when {
+                                    isGatePin && measureGateFromOutsideGps -> "Mark My Location at Main Gate Instead"
+                                    isGatePin -> "Don't Know the Gate? Show Full Distance from My GPS"
+                                    else -> "Don't Know the Gate? Guide Me to Main Gate"
+                                },
+                                fontFamily = BodyFontFamily,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
                     }
                 }
             }
