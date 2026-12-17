@@ -1,0 +1,723 @@
+package com.example.ui.screens
+
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.LocationOn
+import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.RotateLeft
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameMillis
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.example.data.model.CampusPin
+import com.example.ui.theme.BrassGold
+import com.example.ui.theme.BrassGoldSoft
+import com.example.ui.theme.CampusCrimson
+import com.example.ui.theme.CobaltBeacon
+import com.example.ui.theme.DisplayFontFamily
+import com.example.ui.theme.EspressoBorder
+import com.example.ui.theme.EspressoObsidian
+import com.example.ui.theme.IvoryCream
+import com.example.ui.theme.LuminousEmerald
+import com.example.ui.theme.MonoFontFamily
+import com.example.ui.theme.PureWhite
+import com.example.ui.theme.RoastedBark
+import com.example.ui.theme.RoastedWalnut
+import com.example.ui.theme.SandstoneMuted
+import com.example.ui.theme.WalnutNight
+import kotlinx.coroutines.launch
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
+
+private data class Vec3(val x: Float, val y: Float, val z: Float)
+
+private data class Landmark3DInfo(
+    val id: String,
+    val label: String,
+    val zone: String,
+    val x: Float,
+    val z: Float,
+    val beaconY: Float,
+    val accentColor: Color
+)
+
+private data class Box3D(
+    val cx: Float,
+    val cy: Float,
+    val cz: Float,
+    val sx: Float,
+    val sy: Float,
+    val sz: Float,
+    val topColor: Color,
+    val frontColor: Color,
+    val sideColor: Color
+)
+
+private data class ProjectedPoly(
+    val points: List<Offset>,
+    val fill: Color,
+    val stroke: Color?,
+    val depth: Float
+)
+
+private fun campusLandmarks3D(): List<Landmark3DInfo> = listOf(
+    Landmark3DInfo("gate_main", "Main Gates", "West Entry", -3.4f, 2.7f, 1.35f, LuminousEmerald),
+    Landmark3DInfo("vc_secretariat_office", "Old Complex", "West Admin", -3.1f, -2.0f, 1.55f, CampusCrimson),
+    Landmark3DInfo("electronics_lab", "CS & Elec Labs", "Spiderfy Hub", -1.4f, -0.3f, 1.45f, CobaltBeacon),
+    Landmark3DInfo("campus_transport", "Points Stop", "Central Spine", -0.8f, 1.9f, 1.05f, BrassGold),
+    Landmark3DInfo("central_library", "Central Library", "East Wing", 1.3f, -0.6f, 1.55f, CobaltBeacon),
+    Landmark3DInfo("new_1_smart_class", "Smart Class", "East Complex", 3.1f, -2.1f, 1.55f, BrassGold),
+    Landmark3DInfo("new_building_mosque", "Campus Mosque", "East Sanctuary", 3.2f, 1.1f, 1.65f, LuminousEmerald),
+    Landmark3DInfo("campus_cafeteria", "Cafeteria", "Central Spine", 1.2f, 2.2f, 1.15f, BrassGoldSoft)
+)
+
+@Composable
+fun Interactive3DCampusCard(
+    pins: List<CampusPin>,
+    pinCount: Int,
+    hasLiveGps: Boolean,
+    onLocatePinById: (String) -> Unit,
+    onOpenMap: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val landmarks = remember { campusLandmarks3D() }
+    var selectedId by remember { mutableStateOf("new_1_smart_class") }
+    var autoOrbit by remember { mutableStateOf(true) }
+
+    val yawAnim = remember { Animatable(38f) }
+    val pitchAnim = remember { Animatable(32f) }
+    var animTimeSec by remember { mutableFloatStateOf(0f) }
+    val scope = rememberCoroutineScope()
+
+    LaunchedEffect(autoOrbit) {
+        var lastTime = 0L
+        while (true) {
+            withFrameMillis { now ->
+                if (lastTime == 0L) lastTime = now
+                val dt = ((now - lastTime).coerceAtMost(50L)) / 1000f
+                lastTime = now
+                animTimeSec += dt
+                if (autoOrbit && !yawAnim.isRunning) {
+                    val nextYaw = (yawAnim.value + dt * 15f) % 360f
+                    scope.launch { yawAnim.snapTo(nextYaw) }
+                }
+            }
+        }
+    }
+
+    val activeLandmark = remember(selectedId, landmarks) {
+        landmarks.find { it.id == selectedId } ?: landmarks.first()
+    }
+    val activePin = remember(selectedId, pins) {
+        pins.find { it.id == selectedId }
+    }
+
+    val cameraSpec = spring<Float>(
+        dampingRatio = Spring.DampingRatioNoBouncy,
+        stiffness = Spring.StiffnessMediumLow
+    )
+
+    fun animateCamera(targetYaw: Float, targetPitch: Float) {
+        scope.launch { yawAnim.animateTo(targetYaw, cameraSpec) }
+        scope.launch { pitchAnim.animateTo(targetPitch, cameraSpec) }
+    }
+
+    Surface(
+        shape = RoundedCornerShape(24.dp),
+        color = RoastedBark,
+        border = BorderStroke(1.dp, EspressoBorder),
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("campus_3d_diorama_card")
+    ) {
+        Column(modifier = Modifier.padding(14.dp)) {
+            // Top Controls Header
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(8.dp)
+                            .clip(CircleShape)
+                            .background(LuminousEmerald)
+                    )
+                    Spacer(modifier = Modifier.width(7.dp))
+                    Text(
+                        text = "3D CAMPUS DIORAMA • DRAG",
+                        fontFamily = MonoFontFamily,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = BrassGoldSoft,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    DioramaPresetChip("ISO") {
+                        animateCamera(38f, 32f)
+                    }
+                    DioramaPresetChip("TOP") {
+                        animateCamera(15f, 64f)
+                    }
+                    Surface(
+                        color = WalnutNight,
+                        shape = CircleShape,
+                        border = BorderStroke(1.dp, EspressoBorder),
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .clip(CircleShape)
+                            .clickable { autoOrbit = !autoOrbit }
+                    ) {
+                        Box(
+                            modifier = Modifier.padding(10.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = if (autoOrbit) Icons.Default.Pause else Icons.Default.PlayArrow,
+                                contentDescription = if (autoOrbit) "Pause 3D orbit" else "Play 3D orbit",
+                                tint = BrassGold,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(8.dp))
+
+            // Smooth 60/120fps Interactive 3D Viewport Canvas
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(210.dp)
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(EspressoObsidian)
+                    .border(1.dp, EspressoBorder, RoundedCornerShape(18.dp))
+                    .pointerInput(Unit) {
+                        detectDragGestures { change, dragAmount ->
+                            change.consume()
+                            autoOrbit = false
+                            scope.launch {
+                                yawAnim.snapTo((yawAnim.value - dragAmount.x * 0.42f + 360f) % 360f)
+                                pitchAnim.snapTo((pitchAnim.value + dragAmount.y * 0.30f).coerceIn(18f, 66f))
+                            }
+                        }
+                    }
+            ) {
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    drawCampusScene3D(
+                        yawDeg = yawAnim.value,
+                        pitchDeg = pitchAnim.value,
+                        timeSec = animTimeSec,
+                        landmarks = landmarks,
+                        activeLandmark = activeLandmark
+                    )
+                }
+
+                // Status badge
+                Surface(
+                    color = EspressoObsidian.copy(alpha = 0.8f),
+                    shape = RoundedCornerShape(50),
+                    border = BorderStroke(1.dp, EspressoBorder),
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .padding(10.dp)
+                ) {
+                    Text(
+                        text = if (hasLiveGps) "GPS LOCKED • 3D" else "360° LIVE 3D",
+                        fontFamily = MonoFontFamily,
+                        fontSize = 9.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = BrassGold,
+                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+                    )
+                }
+
+                // Reset Camera pill
+                Surface(
+                    color = EspressoObsidian.copy(alpha = 0.85f),
+                    shape = RoundedCornerShape(50),
+                    border = BorderStroke(1.dp, EspressoBorder),
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(4.dp)
+                        .minimumInteractiveComponentSize()
+                        .clip(RoundedCornerShape(50))
+                        .clickable {
+                            autoOrbit = true
+                            animateCamera(38f, 32f)
+                        }
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.RotateLeft,
+                            contentDescription = "Reset 3D view",
+                            tint = BrassGoldSoft,
+                            modifier = Modifier.size(13.dp)
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(
+                            text = "Reset",
+                            fontFamily = MonoFontFamily,
+                            fontSize = 9.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = BrassGoldSoft
+                        )
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            // Clickable 3D Building Focus Chips
+            LazyRow(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                contentPadding = PaddingValues(horizontal = 1.dp)
+            ) {
+                items(landmarks, key = { it.id }) { lm ->
+                    val isSelected = lm.id == selectedId
+                    Surface(
+                        color = if (isSelected) BrassGold else WalnutNight,
+                        shape = RoundedCornerShape(50),
+                        border = BorderStroke(1.dp, if (isSelected) BrassGold else EspressoBorder),
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .clip(RoundedCornerShape(50))
+                            .clickable {
+                                selectedId = lm.id
+                                autoOrbit = false
+                                val targetYaw = if (lm.x < 0f) 54f else 318f
+                                animateCamera(targetYaw, 30f)
+                            }
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(7.dp)
+                                    .clip(CircleShape)
+                                    .background(if (isSelected) EspressoObsidian else lm.accentColor)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = lm.label,
+                                fontFamily = DisplayFontFamily,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = if (isSelected) EspressoObsidian else IvoryCream
+                            )
+                        }
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            // Selected Building Action Bar
+            Surface(
+                color = WalnutNight.copy(alpha = 0.85f),
+                shape = RoundedCornerShape(16.dp),
+                border = BorderStroke(1.dp, EspressoBorder),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = activeLandmark.zone.uppercase(),
+                            fontFamily = MonoFontFamily,
+                            fontSize = 9.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = BrassGold
+                        )
+                        Text(
+                            text = activePin?.name ?: activeLandmark.label,
+                            fontFamily = DisplayFontFamily,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = IvoryCream,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Surface(
+                        color = BrassGold,
+                        shape = RoundedCornerShape(50),
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .clip(RoundedCornerShape(50))
+                            .clickable { onLocatePinById(activeLandmark.id) }
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.LocationOn,
+                                contentDescription = "Locate on map",
+                                tint = EspressoObsidian,
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(
+                                text = "Locate",
+                                fontFamily = DisplayFontFamily,
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = EspressoObsidian
+                            )
+                        }
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            // 3 Telemetry Pills
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                DioramaMetricPill(
+                    value = "$pinCount",
+                    label = "Pins",
+                    valueColor = BrassGoldSoft,
+                    modifier = Modifier.weight(1f),
+                    onClick = onOpenMap
+                )
+                DioramaMetricPill(
+                    value = "5",
+                    label = "Depts",
+                    valueColor = CobaltBeacon,
+                    modifier = Modifier.weight(1f),
+                    onClick = onOpenMap
+                )
+                DioramaMetricPill(
+                    value = "7",
+                    label = "Buses",
+                    valueColor = LuminousEmerald,
+                    modifier = Modifier.weight(1f),
+                    onClick = onOpenMap
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun DioramaPresetChip(label: String, onClick: () -> Unit) {
+    Surface(
+        color = WalnutNight,
+        shape = RoundedCornerShape(50),
+        border = BorderStroke(1.dp, EspressoBorder),
+        modifier = Modifier
+            .minimumInteractiveComponentSize()
+            .clip(RoundedCornerShape(50))
+            .clickable(onClick = onClick)
+    ) {
+        Text(
+            text = label,
+            fontFamily = MonoFontFamily,
+            fontSize = 9.5.sp,
+            fontWeight = FontWeight.Bold,
+            color = IvoryCream,
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)
+        )
+    }
+}
+
+@Composable
+private fun DioramaMetricPill(
+    value: String,
+    label: String,
+    valueColor: Color,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        color = WalnutNight.copy(alpha = 0.72f),
+        shape = RoundedCornerShape(14.dp),
+        border = BorderStroke(1.dp, EspressoBorder),
+        modifier = modifier
+            .heightIn(min = 48.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .clickable(onClick = onClick)
+    ) {
+        Column(
+            modifier = Modifier.padding(vertical = 8.dp, horizontal = 6.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Text(
+                text = value,
+                fontFamily = DisplayFontFamily,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.ExtraBold,
+                color = valueColor
+            )
+            Text(
+                text = label,
+                fontFamily = MonoFontFamily,
+                fontSize = 9.5.sp,
+                color = SandstoneMuted
+            )
+        }
+    }
+}
+
+private fun DrawScope.drawCampusScene3D(
+    yawDeg: Float,
+    pitchDeg: Float,
+    timeSec: Float,
+    landmarks: List<Landmark3DInfo>,
+    activeLandmark: Landmark3DInfo
+) {
+    val yaw = (yawDeg * PI / 180.0).toFloat()
+    val pitch = (pitchDeg * PI / 180.0).toFloat()
+    val cosY = cos(yaw)
+    val sinY = sin(yaw)
+    val cosP = cos(pitch)
+    val sinP = sin(pitch)
+
+    val camDist = 14.5f
+    val fovScale = size.minDimension * 1.48f
+    val cxScreen = size.width * 0.5f
+    val cyScreen = size.height * 0.54f
+
+    fun transformPoint(v: Vec3): Pair<Offset, Float> {
+        val rx = v.x * cosY - v.z * sinY
+        val rz = v.x * sinY + v.z * cosY
+        val ry = v.y * cosP - rz * sinP
+        val tz = v.y * sinP + rz * cosP + camDist
+        val safeZ = tz.coerceAtLeast(1.5f)
+        val sx = cxScreen + (rx / safeZ) * fovScale
+        val sy = cyScreen - (ry / safeZ) * fovScale
+        return Offset(sx, sy) to safeZ
+    }
+
+    val polys = mutableListOf<ProjectedPoly>()
+
+    fun addBoxPolys(box: Box3D, strokeColor: Color? = null) {
+        val hx = box.sx * 0.5f
+        val hy = box.sy
+        val hz = box.sz * 0.5f
+        val y0 = box.cy
+        val y1 = box.cy + hy
+
+        val v = arrayOf(
+            Vec3(box.cx - hx, y0, box.cz - hz), // 0: L B
+            Vec3(box.cx + hx, y0, box.cz - hz), // 1: R B
+            Vec3(box.cx + hx, y0, box.cz + hz), // 2: R F
+            Vec3(box.cx - hx, y0, box.cz + hz), // 3: L F
+            Vec3(box.cx - hx, y1, box.cz - hz), // 4: L B top
+            Vec3(box.cx + hx, y1, box.cz - hz), // 5: R B top
+            Vec3(box.cx + hx, y1, box.cz + hz), // 6: R F top
+            Vec3(box.cx - hx, y1, box.cz + hz)  // 7: L F top
+        )
+
+        val projected = v.map { transformPoint(it) }
+        val faces = listOf(
+            Triple(listOf(4, 5, 6, 7), box.topColor, true),    // Top
+            Triple(listOf(3, 2, 6, 7), box.frontColor, false), // Front (+Z)
+            Triple(listOf(0, 1, 5, 4), box.frontColor.copy(alpha = 0.85f), false), // Back (-Z)
+            Triple(listOf(1, 2, 6, 5), box.sideColor, false),  // Right (+X)
+            Triple(listOf(0, 3, 7, 4), box.sideColor.copy(alpha = 0.88f), false)   // Left (-X)
+        )
+        faces.forEach { (indices, color, isTop) ->
+            val pts = indices.map { projected[it].first }
+            val avgDepth = indices.map { projected[it].second }.average().toFloat() - if (isTop) 0.02f else 0f
+            polys.add(ProjectedPoly(pts, color, strokeColor, avgDepth))
+        }
+    }
+
+    // 1. Espresso Baseboard Plinth & Brass Trim
+    addBoxPolys(
+        Box3D(0f, -0.35f, 0f, 8.8f, 0.35f, 6.8f, RoastedBark, WalnutNight, EspressoObsidian),
+        strokeColor = EspressoBorder
+    )
+
+    // 2. Courtyard Lawns & Dividing Road Spine
+    addBoxPolys(
+        Box3D(2.2f, 0f, -0.2f, 3.2f, 0.05f, 4.4f, LuminousEmerald.copy(alpha = 0.28f), WalnutNight, WalnutNight)
+    )
+    addBoxPolys(
+        Box3D(-2.3f, 0f, -1.1f, 3.0f, 0.05f, 3.6f, LuminousEmerald.copy(alpha = 0.24f), WalnutNight, WalnutNight)
+    )
+
+    // 3. Architectural Campus Buildings (Real 3D Silhouettes)
+    val warmCreamSide = SandstoneMuted.copy(alpha = 0.82f)
+    val warmCreamFront = IvoryCream.copy(alpha = 0.90f)
+
+    // Main Gates Twin Arch Pillars
+    addBoxPolys(Box3D(-3.8f, 0f, 2.7f, 0.28f, 0.85f, 0.28f, BrassGold, warmCreamFront, warmCreamSide))
+    addBoxPolys(Box3D(-3.0f, 0f, 2.7f, 0.28f, 0.85f, 0.28f, BrassGold, warmCreamFront, warmCreamSide))
+    addBoxPolys(Box3D(-3.4f, 0.85f, 2.7f, 1.25f, 0.16f, 0.30f, BrassGoldSoft, BrassGold, RoastedWalnut))
+
+    // Old Academic & Admin Complex (West Terracotta)
+    addBoxPolys(Box3D(-3.1f, 0f, -2.0f, 1.7f, 0.62f, 1.15f, IvoryCream, warmCreamFront, warmCreamSide))
+    addBoxPolys(Box3D(-3.1f, 0.62f, -2.0f, 1.3f, 0.42f, 0.85f, CampusCrimson, CampusCrimson.copy(alpha = 0.82f), CampusCrimson.copy(alpha = 0.68f)))
+
+    // Electronics & CS Spiderfy Labs
+    addBoxPolys(Box3D(-1.4f, 0f, -0.3f, 1.15f, 0.56f, 0.95f, CobaltBeacon.copy(alpha = 0.85f), warmCreamFront, CobaltBeacon.copy(alpha = 0.55f)))
+
+    // Points Stop Canopy
+    addBoxPolys(Box3D(-0.8f, 0f, 1.9f, 1.1f, 0.09f, 0.58f, WalnutNight, EspressoObsidian, EspressoObsidian))
+    addBoxPolys(Box3D(-0.8f, 0.45f, 1.9f, 1.15f, 0.09f, 0.62f, BrassGold, BrassGoldSoft, RoastedWalnut))
+
+    // Central Library Rotunda (stepped 3D tiers)
+    addBoxPolys(Box3D(1.3f, 0f, -0.6f, 1.35f, 0.55f, 1.35f, IvoryCream, warmCreamFront, warmCreamSide))
+    addBoxPolys(Box3D(1.3f, 0.55f, -0.6f, 1.05f, 0.42f, 1.05f, CobaltBeacon, CobaltBeacon.copy(alpha = 0.78f), CobaltBeacon.copy(alpha = 0.62f)))
+    addBoxPolys(Box3D(1.3f, 0.97f, -0.6f, 1.12f, 0.08f, 1.12f, BrassGold, BrassGoldSoft, RoastedWalnut))
+
+    // New Academic & Smart Classrooms Complex
+    addBoxPolys(Box3D(3.1f, 0f, -2.1f, 1.85f, 0.88f, 1.1f, BrassGoldSoft, IvoryCream, CobaltBeacon.copy(alpha = 0.48f)))
+
+    // Campus Mosque (White Sanctuary + Stepped Dome + Minarets)
+    addBoxPolys(Box3D(3.2f, 0f, 1.1f, 1.25f, 0.55f, 1.25f, PureWhite, IvoryCream, SandstoneMuted))
+    addBoxPolys(Box3D(3.2f, 0.55f, 1.1f, 0.75f, 0.38f, 0.75f, PureWhite, BrassGoldSoft, IvoryCream))
+    addBoxPolys(Box3D(3.2f, 0.93f, 1.1f, 0.38f, 0.25f, 0.38f, BrassGold, BrassGoldSoft, BrassGold))
+    addBoxPolys(Box3D(2.65f, 0f, 0.55f, 0.16f, 1.22f, 0.16f, BrassGold, PureWhite, SandstoneMuted))
+    addBoxPolys(Box3D(3.75f, 0f, 0.55f, 0.16f, 1.22f, 0.16f, BrassGold, PureWhite, SandstoneMuted))
+
+    // University Cafeteria
+    addBoxPolys(Box3D(1.2f, 0f, 2.2f, 1.2f, 0.45f, 0.88f, BrassGold, warmCreamFront, warmCreamSide))
+
+    // Painter's Algorithm Sort (back-to-front)
+    polys.sortByDescending { it.depth }
+    polys.forEach { poly ->
+        val path = Path().apply {
+            moveTo(poly.points[0].x, poly.points[0].y)
+            for (i in 1 until poly.points.size) {
+                lineTo(poly.points[i].x, poly.points[i].y)
+            }
+            close()
+        }
+        drawPath(path, poly.fill)
+        poly.stroke?.let { s ->
+            drawPath(path, s, style = Stroke(width = 1.2f))
+        }
+    }
+
+    // Dividing Road Spine Stroke across Campus
+    val roadStart = transformPoint(Vec3(-3.6f, 0.04f, 3.0f)).first
+    val roadEnd = transformPoint(Vec3(3.6f, 0.04f, -2.8f)).first
+    drawLine(BrassGold.copy(alpha = 0.55f), roadStart, roadEnd, strokeWidth = 6f, cap = StrokeCap.Round)
+
+    // Rotating 3D Spiderfy Halo over Electronics/CS Lab
+    val spiderPts = (0..18).map { i ->
+        val a = (i / 18f) * (2f * PI.toFloat()) + timeSec * 1.4f
+        transformPoint(Vec3(-1.4f + cos(a) * 0.65f, 0.88f + sin(a * 2f) * 0.06f, -0.3f + sin(a) * 0.65f)).first
+    }
+    val spiderPath = Path().apply {
+        moveTo(spiderPts[0].x, spiderPts[0].y)
+        spiderPts.drop(1).forEach { lineTo(it.x, it.y) }
+    }
+    drawPath(spiderPath, BrassGold.copy(alpha = 0.78f), style = Stroke(width = 2.5f))
+
+    // 3D Animated Elevated Route Arc from Main Gate -> Active Landmark
+    if (activeLandmark.id != "gate_main") {
+        val p0 = Vec3(-3.4f, 0.25f, 2.7f)
+        val p2 = Vec3(activeLandmark.x, 0.35f, activeLandmark.z)
+        val steps = 24
+        val arcOffsets = (0..steps).map { idx ->
+            val t = idx / steps.toFloat()
+            val x = p0.x + (p2.x - p0.x) * t
+            val z = p0.z + (p2.z - p0.z) * t
+            val y = p0.y + (p2.y - p0.y) * t + sin(t * PI.toFloat()) * 1.15f
+            transformPoint(Vec3(x, y, z)).first
+        }
+        val arcPath = Path().apply {
+            moveTo(arcOffsets.first().x, arcOffsets.first().y)
+            arcOffsets.drop(1).forEach { lineTo(it.x, it.y) }
+        }
+        drawPath(arcPath, LuminousEmerald.copy(alpha = 0.9f), style = Stroke(width = 4.2f, cap = StrokeCap.Round))
+
+        // Traveling Golden Energy Orb along 3D arc
+        val orbIdx = (((timeSec * 0.45f) % 1f) * steps).toInt().coerceIn(0, steps)
+        drawCircle(BrassGold.copy(alpha = 0.45f), 11f, arcOffsets[orbIdx])
+        drawCircle(PureWhite, 5.5f, arcOffsets[orbIdx])
+    }
+
+    // Floating 3D Diamond Beacons over every Landmark
+    landmarks.forEach { lm ->
+        val isActive = lm.id == activeLandmark.id
+        val bob = sin(timeSec * 2.8f + lm.x) * 0.14f
+        val pos = transformPoint(Vec3(lm.x, lm.beaconY + bob, lm.z)).first
+        val baseR = if (isActive) 8.5f else 5f
+        if (isActive) {
+            drawCircle(lm.accentColor.copy(alpha = 0.32f), 17f, pos)
+        }
+        drawCircle(PureWhite, baseR + 2f, pos)
+        drawCircle(lm.accentColor, baseR, pos)
+    }
+}

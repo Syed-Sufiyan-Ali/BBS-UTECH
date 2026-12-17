@@ -144,6 +144,43 @@
   transform: scale(0.96);
 }
 
+/* Architectural Espresso & Golden-Brass Landing Tokens */
+.hero-espresso-stage {
+  background:
+    radial-gradient(circle at 86% 18%, rgba(224, 180, 131, 0.22), transparent 46%),
+    radial-gradient(circle at 14% 88%, rgba(52, 211, 153, 0.14), transparent 44%),
+    linear-gradient(135deg, #1a130e 0%, #281d15 52%, #36261b 100%);
+  box-shadow:
+    0 24px 56px -14px rgba(31, 24, 18, 0.42),
+    0 6px 18px -4px rgba(124, 77, 43, 0.24),
+    inset 0 1px 0 rgba(255, 244, 230, 0.12);
+}
+
+.topo-grid-dark {
+  background-image:
+    linear-gradient(to right, rgba(224, 180, 131, 0.08) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(224, 180, 131, 0.08) 1px, transparent 1px);
+  background-size: 28px 28px;
+}
+
+.espresso-glass-card {
+  background: linear-gradient(160deg, rgba(255, 248, 240, 0.09) 0%, rgba(255, 248, 240, 0.03) 100%);
+  border: 1px solid rgba(224, 180, 131, 0.24);
+  backdrop-filter: blur(12px);
+  box-shadow:
+    0 18px 40px -12px rgba(10, 6, 3, 0.55),
+    inset 0 1px 0 rgba(255, 248, 240, 0.14);
+}
+
+.bento-spotlight-blue {
+  background:
+    radial-gradient(circle at 92% 14%, rgba(96, 165, 250, 0.18), transparent 48%),
+    linear-gradient(145deg, #0b192c 0%, #112645 55%, #16335c 100%);
+  box-shadow:
+    0 18px 42px -12px rgba(11, 87, 208, 0.34),
+    inset 0 1px 0 rgba(211, 227, 253, 0.18);
+}
+
 /* Leaflet Minimalist Warm Pin, Spiderfy & GPS Styling */
 .leaflet-container {
   background: #FAF7F2 !important;
