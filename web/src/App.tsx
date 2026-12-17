@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, MotionConfig, motion } from 'motion/react';
 import { BusesView } from './components/BusesView';
+import { CampusChatbot } from './components/CampusChatbot';
 import { HomeView } from './components/HomeView';
 import { Navbar } from './components/Navbar';
 import { OutdoorMapView } from './components/OutdoorMapView';
@@ -45,6 +46,7 @@ export function App() {
   const [requestOutsideGateMode, setRequestOutsideGateMode] = useState(false);
   const [selectedBusPoint, setSelectedBusPoint] = useState<number | null>(null);
   const [savedPref, setSavedPref] = useState<SavedSchedulePref>(loadSavedPref);
+  const [isChatOpen, setIsChatOpen] = useState(false);
 
   const geo = useGeolocation();
 
@@ -117,6 +119,7 @@ export function App() {
           onSelectTab={setActiveTab}
           userLocation={geo.currentLocation}
           onRequestLiveGps={geo.requestLiveGps}
+          onOpenAssistant={() => setIsChatOpen(true)}
         />
 
         <main
@@ -193,6 +196,14 @@ export function App() {
           onClose={() => setDetailPin(null)}
           onNavigateOutdoor={locatePinOutdoor}
           onLocateGateFromOutside={locateMainGateFromOutside}
+          onOpenBusTimings={() => openBusTimings(null)}
+        />
+
+        <CampusChatbot
+          isOpen={isChatOpen}
+          onToggle={() => setIsChatOpen((prev) => !prev)}
+          onClose={() => setIsChatOpen(false)}
+          onLocatePin={locatePinOutdoor}
           onOpenBusTimings={() => openBusTimings(null)}
         />
       </div>

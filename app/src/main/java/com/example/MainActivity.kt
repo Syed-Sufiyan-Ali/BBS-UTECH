@@ -7,43 +7,74 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.ai.configureAppCheck
 import com.example.data.repository.CampusRepository
 import com.example.location.LocationHelper
 import com.example.ui.MainViewModel
+import com.example.ui.ai.CampusAiViewModel
 import com.example.ui.navigation.AppScreen
 import com.example.ui.screens.BusesScreen
+import com.example.ui.screens.GeminiBotScreen
 import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.OutdoorMapScreen
 import com.example.ui.screens.PinDetailSheet
 import com.example.ui.screens.ScheduleScreen
 import com.example.ui.theme.BodyFontFamily
+import com.example.ui.theme.BrassGold
+import com.example.ui.theme.DisplayFontFamily
+import com.example.ui.theme.EspressoObsidian
 import com.example.ui.theme.HazelnutBorder
 import com.example.ui.theme.InkBlack
+import com.example.ui.theme.LuminousEmerald
 import com.example.ui.theme.MyApplicationTheme
 import com.example.ui.theme.PorcelainCanvas
 import com.example.ui.theme.PureSurface
@@ -57,9 +88,14 @@ class MainActivity : ComponentActivity() {
     private lateinit var locationHelper: LocationHelper
     private lateinit var repository: CampusRepository
     private lateinit var viewModel: MainViewModel
+    private lateinit var aiViewModel: CampusAiViewModel
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+
+        // Configure Firebase App Check with launch intent before any UI, ViewModels, or Firebase calls
+        configureAppCheck(this, intent)
+
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.light(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.light(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT)
@@ -68,10 +104,11 @@ class MainActivity : ComponentActivity() {
         repository = CampusRepository()
         locationHelper = LocationHelper(applicationContext)
         viewModel = MainViewModel(repository, locationHelper)
+        aiViewModel = CampusAiViewModel(repository)
 
         setContent {
             MyApplicationTheme {
-                BBSUTSDApp(viewModel = viewModel)
+                BBSUTSDApp(viewModel = viewModel, aiViewModel = aiViewModel)
             }
         }
     }
@@ -87,19 +124,67 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun BBSUTSDApp(viewModel: MainViewModel) {
+fun BBSUTSDApp(
+    viewModel: MainViewModel,
+    aiViewModel: CampusAiViewModel
+) {
     val currentScreen by viewModel.currentScreen.collectAsState()
     val selectedPin by viewModel.selectedPin.collectAsState()
     val userLocation by viewModel.locationHelper.currentLocation.collectAsState()
+    var showAssistantSheet by remember { mutableStateOf(false) }
 
-    BackHandler(enabled = currentScreen != AppScreen.HOME) {
-        viewModel.navigateToScreen(AppScreen.HOME)
+    BackHandler(enabled = showAssistantSheet || currentScreen != AppScreen.HOME) {
+        if (showAssistantSheet) {
+            showAssistantSheet = false
+        } else {
+            viewModel.navigateToScreen(AppScreen.HOME)
+        }
     }
 
     Scaffold(
         modifier = Modifier.fillMaxSize(),
         containerColor = PorcelainCanvas,
+        floatingActionButton = {
+            AnimatedVisibility(
+                visible = currentScreen != AppScreen.ASK_AI && currentScreen != AppScreen.OUTDOOR_MAP,
+                enter = fadeIn() + scaleIn(),
+                exit = fadeOut() + scaleOut()
+            ) {
+                ExtendedFloatingActionButton(
+                    onClick = { showAssistantSheet = true },
+                    containerColor = EspressoObsidian,
+                    contentColor = BrassGold,
+                    shape = RoundedCornerShape(50),
+                    modifier = Modifier
+                        .warmShadow(elevation = 10.dp, shape = RoundedCornerShape(50))
+                        .testTag("floating_ai_assistant_fab")
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(8.dp)
+                            .clip(CircleShape)
+                            .background(LuminousEmerald)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Icon(
+                        imageVector = Icons.Default.AutoAwesome,
+                        contentDescription = "Open AI Campus Assistant",
+                        tint = BrassGold,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = "Ask AI",
+                        fontFamily = DisplayFontFamily,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = BrassGold
+                    )
+                }
+            }
+        },
         bottomBar = {
             Column(
                 modifier = Modifier
@@ -132,9 +217,10 @@ fun BBSUTSDApp(viewModel: MainViewModel) {
                                         AppScreen.OUTDOOR_MAP -> "Map"
                                         AppScreen.SCHEDULE -> "Classes"
                                         AppScreen.BUSES -> "Buses"
+                                        AppScreen.ASK_AI -> "Gemini"
                                     },
                                     fontFamily = BodyFontFamily,
-                                    fontSize = 11.sp,
+                                    fontSize = 10.5.sp,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                     fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium
@@ -165,6 +251,7 @@ fun BBSUTSDApp(viewModel: MainViewModel) {
                 AppScreen.OUTDOOR_MAP -> OutdoorMapScreen(viewModel = viewModel)
                 AppScreen.SCHEDULE -> ScheduleScreen(viewModel = viewModel)
                 AppScreen.BUSES -> BusesScreen(viewModel = viewModel)
+                AppScreen.ASK_AI -> GeminiBotScreen(mainViewModel = viewModel, aiViewModel = aiViewModel)
             }
 
             if (selectedPin != null) {
@@ -177,6 +264,25 @@ fun BBSUTSDApp(viewModel: MainViewModel) {
                     onLocateMainGateFromOutside = { viewModel.locateMainGateFromOutside() },
                     onOpenBusTimings = { viewModel.openBusTimings() }
                 )
+            }
+
+            if (showAssistantSheet) {
+                val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+                ModalBottomSheet(
+                    onDismissRequest = { showAssistantSheet = false },
+                    sheetState = sheetState,
+                    containerColor = PorcelainCanvas,
+                    dragHandle = null
+                ) {
+                    GeminiBotScreen(
+                        mainViewModel = viewModel,
+                        aiViewModel = aiViewModel,
+                        onAfterNavigationAction = { showAssistantSheet = false },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .fillMaxHeight(0.88f)
+                    )
+                }
             }
         }
     }

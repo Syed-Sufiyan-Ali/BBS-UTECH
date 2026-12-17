@@ -201,21 +201,26 @@ fun HomeScreen(
                             Surface(
                                 color = WalnutNight.copy(alpha = 0.85f),
                                 shape = RoundedCornerShape(50),
-                                border = BorderStroke(1.dp, EspressoBorder)
+                                border = BorderStroke(1.dp, EspressoBorder),
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .clip(RoundedCornerShape(50))
+                                    .clickable { viewModel.navigateToScreen(AppScreen.ASK_AI) }
+                                    .testTag("hero_ask_gemini_chip")
                             ) {
                                 Row(
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Icon(
                                         imageVector = Icons.Default.AutoAwesome,
-                                        contentDescription = null,
+                                        contentDescription = "Ask Gemini AI",
                                         tint = BrassGold,
                                         modifier = Modifier.size(14.dp)
                                     )
                                     Spacer(modifier = Modifier.width(6.dp))
                                     Text(
-                                        text = "BBS-UTECH • Smart Campus Atlas",
+                                        text = "BBS-UTECH • Ask Gemini AI",
                                         fontFamily = BodyFontFamily,
                                         fontSize = 11.sp,
                                         fontWeight = FontWeight.SemiBold,
