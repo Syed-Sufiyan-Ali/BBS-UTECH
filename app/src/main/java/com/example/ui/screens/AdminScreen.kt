@@ -84,6 +84,7 @@ import com.example.data.model.BusPointRoute
 import com.example.data.model.BusStopTiming
 import com.example.data.model.ClassScheduleItem
 import com.example.ui.MainViewModel
+import com.example.ui.components.PlanarMirrorReflection
 import com.example.ui.components.TactileFormField
 import com.example.ui.theme.BodyFontFamily
 import com.example.ui.theme.BrassGold
@@ -93,6 +94,7 @@ import com.example.ui.theme.CampusEmerald
 import com.example.ui.theme.CampusEmeraldBorder
 import com.example.ui.theme.CampusEmeraldDark
 import com.example.ui.theme.CampusEmeraldTint
+import com.example.ui.theme.CampusGradients
 import com.example.ui.theme.DisplayFontFamily
 import com.example.ui.theme.EspressoBorder
 import com.example.ui.theme.EspressoObsidian
@@ -112,6 +114,7 @@ import com.example.ui.theme.SlateGray
 import com.example.ui.theme.ToastedCreamTint
 import com.example.ui.theme.TonalMist
 import com.example.ui.theme.WalnutNight
+import com.example.ui.theme.planarGlassSheen
 import com.example.ui.theme.warmShadow
 
 private enum class AdminTab(val label: String, val icon: ImageVector) {
@@ -154,18 +157,15 @@ fun AdminScreen(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(PorcelainCanvas)
+            .background(CampusGradients.silkCanvas)
             .testTag("admin_portal_screen")
     ) {
-        // Espresso-Obsidian Admin Header
+        // Espresso-Obsidian Admin Header + Planar Glass Sheen
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(
-                    Brush.linearGradient(
-                        colors = listOf(EspressoObsidian, RoastedBark, WalnutNight)
-                    )
-                )
+                .background(CampusGradients.espressoHero)
+                .planarGlassSheen(highlightColor = LuminousEmerald, intensity = 0.13f)
                 .border(1.dp, EspressoBorder)
                 .padding(horizontal = 16.dp, vertical = 14.dp)
         ) {
@@ -229,29 +229,40 @@ fun AdminScreen(
             }
         }
 
-        // Section Switcher Pills
+        // Gradient Section Switcher Pills
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(PureSurface)
+                .background(CampusGradients.cardSilkLight)
                 .padding(horizontal = 14.dp, vertical = 10.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             AdminTab.values().forEach { tab ->
                 val isSelected = selectedTab == tab
-                Surface(
-                    color = if (isSelected) EspressoObsidian else TonalMist,
-                    shape = RoundedCornerShape(50),
-                    border = BorderStroke(1.dp, if (isSelected) EspressoObsidian else HazelnutBorder),
+                Box(
                     modifier = Modifier
                         .weight(1f)
                         .heightIn(min = 48.dp)
                         .clip(RoundedCornerShape(50))
+                        .background(
+                            if (isSelected) CampusGradients.espressoHero
+                            else CampusGradients.toastedCreamSilk
+                        )
+                        .planarGlassSheen(
+                            highlightColor = if (isSelected) BrassGoldSoft else PureWhite,
+                            intensity = if (isSelected) 0.16f else 0.28f
+                        )
+                        .border(
+                            1.dp,
+                            if (isSelected) BrassGold.copy(alpha = 0.45f) else HazelnutBorder,
+                            RoundedCornerShape(50)
+                        )
                         .clickable {
                             selectedTab = tab
                             feedbackMessage = null
                         }
-                        .testTag("admin_tab_${tab.name.lowercase()}")
+                        .testTag("admin_tab_${tab.name.lowercase()}"),
+                    contentAlignment = Alignment.Center
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 12.dp),
@@ -516,51 +527,62 @@ private fun AdminSettingsSection(
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        // Live Home Announcement Banner Preview
+        // Live Home Announcement Banner Preview with Planar Mirror Floor
         if (showBanner && bannerText.isNotBlank()) {
-            Surface(
-                color = EspressoObsidian,
-                shape = RoundedCornerShape(18.dp),
-                border = BorderStroke(1.dp, BrassGold.copy(alpha = 0.5f)),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Row(
-                    modifier = Modifier.padding(14.dp),
-                    verticalAlignment = Alignment.CenterVertically
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .warmShadow(7.dp, RoundedCornerShape(18.dp))
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(CampusGradients.espressoHero)
+                        .planarGlassSheen(highlightColor = BrassGoldSoft, intensity = 0.16f)
+                        .border(1.dp, BrassGold.copy(alpha = 0.55f), RoundedCornerShape(18.dp))
                 ) {
-                    Icon(
-                        imageVector = Icons.Default.Campaign,
-                        contentDescription = null,
-                        tint = BrassGold,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(modifier = Modifier.width(10.dp))
-                    Column {
-                        Text(
-                            text = "LIVE HOME BANNER PREVIEW",
-                            fontFamily = MonoFontFamily,
-                            fontSize = 9.5.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = BrassGold
+                    Row(
+                        modifier = Modifier.padding(14.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Campaign,
+                            contentDescription = null,
+                            tint = BrassGold,
+                            modifier = Modifier.size(18.dp)
                         )
-                        Text(
-                            text = bannerText,
-                            fontFamily = BodyFontFamily,
-                            fontSize = 12.5.sp,
-                            color = IvoryCream
-                        )
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Column {
+                            Text(
+                                text = "LIVE HOME BANNER PREVIEW",
+                                fontFamily = MonoFontFamily,
+                                fontSize = 9.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = BrassGold
+                            )
+                            Text(
+                                text = bannerText,
+                                fontFamily = BodyFontFamily,
+                                fontSize = 12.5.sp,
+                                color = IvoryCream
+                            )
+                        }
                     }
                 }
+                PlanarMirrorReflection(
+                    reflectionColor = BrassGold,
+                    height = 10.dp,
+                    intensity = 0.16f
+                )
             }
         }
 
-        Surface(
-            color = PureSurface,
-            shape = RoundedCornerShape(24.dp),
-            border = BorderStroke(1.dp, HazelnutBorder),
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .warmShadow(4.dp, RoundedCornerShape(24.dp))
+                .warmShadow(5.dp, RoundedCornerShape(24.dp))
+                .clip(RoundedCornerShape(24.dp))
+                .background(CampusGradients.cardSilkLight)
+                .planarGlassSheen(highlightColor = PureWhite, intensity = 0.36f)
+                .border(1.dp, HazelnutBorder, RoundedCornerShape(24.dp))
         ) {
             Column(
                 modifier = Modifier.padding(16.dp),
@@ -844,13 +866,14 @@ private fun AdminClassesSection(
             }
         } else {
             items(filtered, key = { it.id }) { item ->
-                Surface(
-                    color = PureSurface,
-                    shape = RoundedCornerShape(20.dp),
-                    border = BorderStroke(1.dp, HazelnutBorder),
+                Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .warmShadow(3.dp, RoundedCornerShape(20.dp))
+                        .warmShadow(4.dp, RoundedCornerShape(20.dp))
+                        .clip(RoundedCornerShape(20.dp))
+                        .background(CampusGradients.cardSilkLight)
+                        .planarGlassSheen(highlightColor = PureWhite, intensity = 0.34f)
+                        .border(1.dp, HazelnutBorder, RoundedCornerShape(20.dp))
                 ) {
                     Row(
                         modifier = Modifier.padding(start = 14.dp, end = 4.dp, top = 12.dp, bottom = 12.dp),
@@ -988,13 +1011,14 @@ private fun AdminBusesSection(
             }
         } else {
             items(routes, key = { it.pointNumber }) { route ->
-                Surface(
-                    color = PureSurface,
-                    shape = RoundedCornerShape(20.dp),
-                    border = BorderStroke(1.dp, HazelnutBorder),
+                Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .warmShadow(3.dp, RoundedCornerShape(20.dp))
+                        .warmShadow(4.dp, RoundedCornerShape(20.dp))
+                        .clip(RoundedCornerShape(20.dp))
+                        .background(CampusGradients.cardSilkLight)
+                        .planarGlassSheen(highlightColor = PureWhite, intensity = 0.34f)
+                        .border(1.dp, HazelnutBorder, RoundedCornerShape(20.dp))
                 ) {
                     Row(
                         modifier = Modifier.padding(start = 14.dp, end = 4.dp, top = 12.dp, bottom = 12.dp),
@@ -1005,7 +1029,8 @@ private fun AdminBusesSection(
                             modifier = Modifier
                                 .size(40.dp)
                                 .clip(CircleShape)
-                                .background(WalnutNight)
+                                .background(CampusGradients.walnutNightStage)
+                                .planarGlassSheen(highlightColor = BrassGoldSoft, intensity = 0.16f)
                         ) {
                             Text(
                                 text = "#${route.pointNumber}",

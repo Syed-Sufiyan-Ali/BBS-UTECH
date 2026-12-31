@@ -7,7 +7,9 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -25,7 +27,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
@@ -44,7 +45,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
@@ -58,12 +62,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.ui.theme.BodyFontFamily
 import com.example.ui.theme.BrassGold
 import com.example.ui.theme.BrassGoldSoft
 import com.example.ui.theme.CampusCrimson
+import com.example.ui.theme.CampusGradients
 import com.example.ui.theme.DisplayFontFamily
 import com.example.ui.theme.EspressoBorder
 import com.example.ui.theme.EspressoObsidian
@@ -74,17 +80,76 @@ import com.example.ui.theme.MonoFontFamily
 import com.example.ui.theme.MutedGray
 import com.example.ui.theme.PorcelainCanvas
 import com.example.ui.theme.PureSurface
+import com.example.ui.theme.PureWhite
+import com.example.ui.theme.RoastedBark
 import com.example.ui.theme.RoastedWalnut
 import com.example.ui.theme.SandstoneMuted
 import com.example.ui.theme.SlateGray
 import com.example.ui.theme.ToastedCreamTint
 import com.example.ui.theme.TonalMist
 import com.example.ui.theme.WalnutNight
+import com.example.ui.theme.planarGlassSheen
 import com.example.ui.theme.warmShadow
 
 /**
- * Tactile, focus-animated search capsule that replaces generic stock OutlinedTextField search bars.
- * Supports optional instant-tap suggestion chips directly beneath the bar.
+ * Renders an optical planar floor reflection beneath a floating hero card, crest, or primary panel:
+ * crisp horizon catchlight + soft trapezoidal mirrored sheen fading smoothly into the surface below.
+ */
+@Composable
+fun PlanarMirrorReflection(
+    reflectionColor: Color,
+    modifier: Modifier = Modifier,
+    height: Dp = 20.dp,
+    intensity: Float = 0.24f
+) {
+    Canvas(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(height)
+    ) {
+        val w = size.width
+        val h = size.height
+        val inset = w * 0.06f
+        val flare = w * 0.02f
+
+        val trapPath = Path().apply {
+            moveTo(inset, 0f)
+            lineTo(w - inset, 0f)
+            lineTo((w - inset + flare).coerceAtMost(w), h)
+            lineTo((inset - flare).coerceAtLeast(0f), h)
+            close()
+        }
+
+        drawPath(
+            path = trapPath,
+            brush = Brush.verticalGradient(
+                colors = listOf(
+                    reflectionColor.copy(alpha = intensity),
+                    reflectionColor.copy(alpha = intensity * 0.35f),
+                    Color.Transparent
+                ),
+                startY = 0f,
+                endY = h
+            )
+        )
+
+        drawLine(
+            brush = Brush.horizontalGradient(
+                colors = listOf(
+                    Color.Transparent,
+                    reflectionColor.copy(alpha = (intensity * 1.9f).coerceAtMost(0.65f)),
+                    Color.Transparent
+                )
+            ),
+            start = Offset(inset * 0.7f, 0.5.dp.toPx()),
+            end = Offset(w - inset * 0.7f, 0.5.dp.toPx()),
+            strokeWidth = 1.2.dp.toPx()
+        )
+    }
+}
+
+/**
+ * Tactile, focus-animated search capsule with multi-stop gradient backing and planar glass sheen.
  */
 @Composable
 fun TactileSearchBar(
@@ -115,29 +180,36 @@ fun TactileSearchBar(
         animationSpec = tween(200),
         label = "search_border_width"
     )
-    val containerColor by animateColorAsState(
-        targetValue = when {
-            darkStage && isFocused -> WalnutNight
-            darkStage -> WalnutNight.copy(alpha = 0.78f)
-            isFocused -> PureSurface
-            else -> PureSurface.copy(alpha = 0.96f)
-        },
-        animationSpec = tween(220),
-        label = "search_container_color"
-    )
+
+    val containerBrush = when {
+        darkStage && isFocused -> Brush.linearGradient(
+            colors = listOf(WalnutNight, RoastedBark, EspressoObsidian)
+        )
+        darkStage -> Brush.linearGradient(
+            colors = listOf(WalnutNight.copy(alpha = 0.88f), EspressoObsidian.copy(alpha = 0.88f))
+        )
+        isFocused -> Brush.linearGradient(
+            colors = listOf(PureSurface, PorcelainCanvas, ToastedCreamTint.copy(alpha = 0.55f))
+        )
+        else -> CampusGradients.cardSilkLight
+    }
 
     val textColor = if (darkStage) IvoryCream else InkBlack
     val hintColor = if (darkStage) SandstoneMuted.copy(alpha = 0.78f) else MutedGray
     val iconColor = if (darkStage) BrassGold else RoastedWalnut
 
     Column(modifier = modifier.fillMaxWidth()) {
-        Surface(
-            color = containerColor,
-            shape = RoundedCornerShape(24.dp),
-            border = BorderStroke(borderWidth, borderColor),
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .warmShadow(if (isFocused) 8.dp else 3.dp, RoundedCornerShape(24.dp))
+                .warmShadow(if (isFocused) 9.dp else 4.dp, RoundedCornerShape(24.dp))
+                .clip(RoundedCornerShape(24.dp))
+                .background(containerBrush)
+                .planarGlassSheen(
+                    highlightColor = if (darkStage) BrassGoldSoft else PureWhite,
+                    intensity = if (darkStage) 0.12f else 0.35f
+                )
+                .border(borderWidth, borderColor, RoundedCornerShape(24.dp))
         ) {
             Row(
                 modifier = Modifier
@@ -152,7 +224,16 @@ fun TactileSearchBar(
                         .size(34.dp)
                         .clip(CircleShape)
                         .background(
-                            if (darkStage) EspressoObsidian.copy(alpha = 0.85f) else ToastedCreamTint
+                            if (darkStage) {
+                                Brush.linearGradient(listOf(WalnutNight, EspressoObsidian))
+                            } else {
+                                CampusGradients.toastedCreamSilk
+                            }
+                        )
+                        .border(
+                            0.8.dp,
+                            if (darkStage) BrassGold.copy(alpha = 0.35f) else HazelnutBorder,
+                            CircleShape
                         )
                 ) {
                     Icon(
@@ -238,27 +319,34 @@ fun TactileSearchBar(
             ) {
                 quickSuggestions.forEach { chip ->
                     val isSelected = query.equals(chip, ignoreCase = true)
-                    Surface(
-                        color = when {
-                            isSelected && darkStage -> BrassGold
-                            darkStage -> EspressoObsidian.copy(alpha = 0.72f)
-                            isSelected -> RoastedWalnut
-                            else -> TonalMist
-                        },
-                        shape = RoundedCornerShape(50),
-                        border = BorderStroke(
-                            1.dp,
-                            when {
-                                isSelected && darkStage -> BrassGold
-                                darkStage -> EspressoBorder
-                                isSelected -> RoastedWalnut
-                                else -> HazelnutBorder
-                            }
-                        ),
+                    val chipBrush = when {
+                        isSelected && darkStage -> CampusGradients.brassMetallic
+                        darkStage -> Brush.linearGradient(
+                            listOf(WalnutNight.copy(alpha = 0.78f), EspressoObsidian.copy(alpha = 0.85f))
+                        )
+                        isSelected -> CampusGradients.walnutNightStage
+                        else -> CampusGradients.toastedCreamSilk
+                    }
+                    Box(
                         modifier = Modifier
                             .minimumInteractiveComponentSize()
                             .heightIn(min = 36.dp)
                             .clip(RoundedCornerShape(50))
+                            .background(chipBrush)
+                            .planarGlassSheen(
+                                highlightColor = PureWhite,
+                                intensity = if (isSelected) 0.22f else 0.14f
+                            )
+                            .border(
+                                1.dp,
+                                when {
+                                    isSelected && darkStage -> BrassGold
+                                    darkStage -> EspressoBorder
+                                    isSelected -> RoastedWalnut
+                                    else -> HazelnutBorder
+                                },
+                                RoundedCornerShape(50)
+                            )
                             .clickable {
                                 val next = if (isSelected) "" else chip
                                 if (onSuggestionClick != null) {
@@ -266,7 +354,8 @@ fun TactileSearchBar(
                                 } else {
                                     onQueryChange(next)
                                 }
-                            }
+                            },
+                        contentAlignment = Alignment.Center
                     ) {
                         Text(
                             text = chip,
@@ -276,10 +365,10 @@ fun TactileSearchBar(
                             color = when {
                                 isSelected && darkStage -> EspressoObsidian
                                 darkStage -> BrassGoldSoft
-                                isSelected -> PureSurface
-                                else -> SlateGray
+                                isSelected -> BrassGoldSoft
+                                else -> RoastedWalnut
                             },
-                            modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp)
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
                         )
                     }
                 }
@@ -325,11 +414,11 @@ fun TactileFormField(
         animationSpec = tween(180),
         label = "form_border_width"
     )
-    val containerColor by animateColorAsState(
-        targetValue = if (isFocused) PureSurface else PorcelainCanvas,
-        animationSpec = tween(180),
-        label = "form_container"
-    )
+    val containerBrush = if (isFocused) {
+        CampusGradients.cardSilkLight
+    } else {
+        Brush.linearGradient(listOf(PureSurface, PorcelainCanvas, TonalMist.copy(alpha = 0.65f)))
+    }
 
     Column(
         modifier = modifier.fillMaxWidth(),
@@ -359,11 +448,14 @@ fun TactileFormField(
             }
         }
 
-        Surface(
-            color = containerColor,
-            shape = RoundedCornerShape(16.dp),
-            border = BorderStroke(borderWidth, borderColor),
-            modifier = Modifier.fillMaxWidth()
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .warmShadow(if (isFocused) 6.dp else 2.dp, RoundedCornerShape(16.dp))
+                .clip(RoundedCornerShape(16.dp))
+                .background(containerBrush)
+                .planarGlassSheen(highlightColor = PureWhite, intensity = 0.30f)
+                .border(borderWidth, borderColor, RoundedCornerShape(16.dp))
         ) {
             Row(
                 modifier = Modifier
@@ -378,7 +470,8 @@ fun TactileFormField(
                         modifier = Modifier
                             .size(28.dp)
                             .clip(CircleShape)
-                            .background(ToastedCreamTint)
+                            .background(CampusGradients.toastedCreamSilk)
+                            .border(0.8.dp, HazelnutBorder, CircleShape)
                     ) {
                         Icon(
                             imageVector = leadingIcon,
@@ -459,17 +552,25 @@ fun TactileFormField(
             ) {
                 quickPresets.forEach { preset ->
                     val active = value == preset
-                    Surface(
-                        color = if (active) EspressoObsidian else ToastedCreamTint,
-                        shape = RoundedCornerShape(50),
-                        border = BorderStroke(
-                            1.dp,
-                            if (active) EspressoObsidian else HazelnutBorder
-                        ),
+                    Box(
                         modifier = Modifier
                             .minimumInteractiveComponentSize()
                             .clip(RoundedCornerShape(50))
-                            .clickable { onValueChange(preset) }
+                            .background(
+                                if (active) CampusGradients.walnutNightStage
+                                else CampusGradients.toastedCreamSilk
+                            )
+                            .planarGlassSheen(
+                                highlightColor = PureWhite,
+                                intensity = if (active) 0.16f else 0.22f
+                            )
+                            .border(
+                                1.dp,
+                                if (active) EspressoObsidian else HazelnutBorder,
+                                RoundedCornerShape(50)
+                            )
+                            .clickable { onValueChange(preset) },
+                        contentAlignment = Alignment.Center
                     ) {
                         Text(
                             text = preset,

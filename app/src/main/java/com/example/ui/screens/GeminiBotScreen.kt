@@ -99,6 +99,7 @@ import com.example.ui.theme.CampusCrimson
 import com.example.ui.theme.CampusCrimsonTint
 import com.example.ui.theme.CampusEmeraldDark
 import com.example.ui.theme.CampusEmeraldTint
+import com.example.ui.theme.CampusGradients
 import com.example.ui.theme.DisplayFontFamily
 import com.example.ui.theme.EspressoBorder
 import com.example.ui.theme.EspressoObsidian
@@ -120,6 +121,7 @@ import com.example.ui.theme.SlateGray
 import com.example.ui.theme.ToastedCreamTint
 import com.example.ui.theme.TonalMist
 import com.example.ui.theme.WalnutNight
+import com.example.ui.theme.planarGlassSheen
 import com.example.ui.theme.warmShadow
 import kotlinx.coroutines.delay
 
@@ -167,20 +169,17 @@ fun GeminiBotScreen(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(PorcelainCanvas)
+            .background(CampusGradients.silkCanvas)
             .testTag("gemini_bot_screen")
     ) {
         // =====================================================================
-        // 1. ESPRESSO-OBSIDIAN GEMINI HEADER BAR
+        // 1. ESPRESSO-OBSIDIAN GEMINI HEADER BAR + PLANAR SHEEN
         // =====================================================================
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(
-                    Brush.linearGradient(
-                        colors = listOf(EspressoObsidian, RoastedBark, WalnutNight)
-                    )
-                )
+                .background(CampusGradients.espressoHero)
+                .planarGlassSheen(highlightColor = BrassGoldSoft, intensity = 0.14f)
                 .border(1.dp, EspressoBorder)
                 .padding(horizontal = 16.dp, vertical = 14.dp)
         ) {
@@ -310,7 +309,15 @@ fun GeminiBotScreen(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(PorcelainCanvas)
+                .background(
+                    Brush.verticalGradient(
+                        colors = listOf(
+                            PorcelainCanvas.copy(alpha = 0f),
+                            PorcelainCanvas.copy(alpha = 0.92f),
+                            PureSurface
+                        )
+                    )
+                )
                 .padding(top = 6.dp, bottom = 10.dp)
         ) {
             // One-tap University Topic Chips right above the text box
@@ -322,13 +329,13 @@ fun GeminiBotScreen(
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 QUICK_TOPIC_PROMPTS.forEach { (label, fullPrompt) ->
-                    Surface(
-                        color = PureSurface,
-                        shape = RoundedCornerShape(50),
-                        border = BorderStroke(1.dp, HazelnutBorder),
+                    Box(
                         modifier = Modifier
                             .minimumInteractiveComponentSize()
                             .clip(RoundedCornerShape(50))
+                            .background(CampusGradients.toastedCreamSilk)
+                            .planarGlassSheen(highlightColor = PureWhite, intensity = 0.25f)
+                            .border(1.dp, HazelnutBorder, RoundedCornerShape(50))
                             .clickable(enabled = !isBusy) {
                                 aiViewModel.sendMessage(fullPrompt)
                             }
@@ -369,14 +376,15 @@ fun GeminiBotScreen(
                 label = "composer_border_w"
             )
 
-            Surface(
-                color = PureSurface,
-                shape = RoundedCornerShape(28.dp),
-                border = BorderStroke(composerBorderWidth, composerBorderColor),
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 12.dp)
                     .warmShadow(if (composerFocused) 10.dp else 5.dp, RoundedCornerShape(28.dp))
+                    .clip(RoundedCornerShape(28.dp))
+                    .background(CampusGradients.cardSilkLight)
+                    .planarGlassSheen(highlightColor = PureWhite, intensity = 0.36f)
+                    .border(composerBorderWidth, composerBorderColor, RoundedCornerShape(28.dp))
             ) {
                 Row(
                     modifier = Modifier
@@ -431,10 +439,7 @@ fun GeminiBotScreen(
                     )
                     val canSend = inputDraft.trim().isNotEmpty() && !isBusy
 
-                    Surface(
-                        color = if (canSend) EspressoObsidian else TonalMist,
-                        shape = CircleShape,
-                        border = BorderStroke(1.dp, if (canSend) EspressoObsidian else HazelnutBorder),
+                    Box(
                         modifier = Modifier
                             .size(48.dp)
                             .graphicsLayer {
@@ -442,22 +447,34 @@ fun GeminiBotScreen(
                                 scaleY = sendScale
                             }
                             .clip(CircleShape)
+                            .background(
+                                if (canSend) CampusGradients.espressoHero
+                                else CampusGradients.toastedCreamSilk
+                            )
+                            .planarGlassSheen(
+                                highlightColor = if (canSend) BrassGoldSoft else PureWhite,
+                                intensity = 0.24f
+                            )
+                            .border(
+                                1.dp,
+                                if (canSend) BrassGold.copy(alpha = 0.55f) else HazelnutBorder,
+                                CircleShape
+                            )
                             .clickable(
                                 enabled = canSend,
                                 interactionSource = sendInteraction,
                                 indication = null,
                                 onClick = submitMessage
                             )
-                            .testTag("gemini_send_button")
+                            .testTag("gemini_send_button"),
+                        contentAlignment = Alignment.Center
                     ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Filled.Send,
-                                contentDescription = "Send prompt to Gemini",
-                                tint = if (canSend) BrassGold else SlateGray.copy(alpha = 0.5f),
-                                modifier = Modifier.size(19.dp)
-                            )
-                        }
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.Send,
+                            contentDescription = "Send prompt to Gemini",
+                            tint = if (canSend) BrassGold else SlateGray.copy(alpha = 0.5f),
+                            modifier = Modifier.size(19.dp)
+                        )
                     }
                 }
             }
@@ -482,11 +499,8 @@ private fun GeminiWelcomeStarterCard(
                 .fillMaxWidth()
                 .warmShadow(6.dp, RoundedCornerShape(24.dp))
                 .clip(RoundedCornerShape(24.dp))
-                .background(
-                    Brush.linearGradient(
-                        colors = listOf(EspressoObsidian, RoastedBark)
-                    )
-                )
+                .background(CampusGradients.espressoHero)
+                .planarGlassSheen(highlightColor = BrassGoldSoft, intensity = 0.14f)
                 .border(1.dp, EspressoBorder, RoundedCornerShape(24.dp))
                 .padding(18.dp)
         ) {
@@ -545,15 +559,15 @@ private fun GeminiWelcomeStarterCard(
         )
 
         starterPrompts.forEachIndexed { idx, prompt ->
-            Surface(
-                color = PureSurface,
-                shape = RoundedCornerShape(18.dp),
-                border = BorderStroke(1.dp, HazelnutBorder),
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(min = 48.dp)
-                    .warmShadow(2.dp, RoundedCornerShape(18.dp))
+                    .warmShadow(3.dp, RoundedCornerShape(18.dp))
                     .clip(RoundedCornerShape(18.dp))
+                    .background(CampusGradients.cardSilkLight)
+                    .planarGlassSheen(highlightColor = PureWhite, intensity = 0.34f)
+                    .border(1.dp, HazelnutBorder, RoundedCornerShape(18.dp))
                     .clickable { onPromptSelected(prompt) }
                     .testTag("gemini_starter_prompt_$idx")
             ) {
@@ -611,11 +625,15 @@ private fun GeminiChatBubble(
         horizontalArrangement = if (message.isUser) Arrangement.End else Arrangement.Start
     ) {
         if (message.isUser) {
-            Surface(
-                color = WalnutNight,
-                shape = RoundedCornerShape(22.dp, 22.dp, 6.dp, 22.dp),
-                border = BorderStroke(1.dp, EspressoBorder),
-                modifier = Modifier.fillMaxWidth(0.84f)
+            val bubbleShape = RoundedCornerShape(22.dp, 22.dp, 6.dp, 22.dp)
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth(0.84f)
+                    .warmShadow(4.dp, bubbleShape)
+                    .clip(bubbleShape)
+                    .background(CampusGradients.walnutNightStage)
+                    .planarGlassSheen(highlightColor = BrassGoldSoft, intensity = 0.14f)
+                    .border(1.dp, EspressoBorder, bubbleShape)
             ) {
                 Text(
                     text = message.text,
@@ -627,13 +645,15 @@ private fun GeminiChatBubble(
                 )
             }
         } else {
-            Surface(
-                color = PureSurface,
-                shape = RoundedCornerShape(22.dp, 22.dp, 22.dp, 6.dp),
-                border = BorderStroke(1.dp, HazelnutBorder),
+            val aiBubbleShape = RoundedCornerShape(22.dp, 22.dp, 22.dp, 6.dp)
+            Box(
                 modifier = Modifier
                     .fillMaxWidth(0.94f)
-                    .warmShadow(4.dp, RoundedCornerShape(22.dp))
+                    .warmShadow(5.dp, aiBubbleShape)
+                    .clip(aiBubbleShape)
+                    .background(CampusGradients.cardSilkLight)
+                    .planarGlassSheen(highlightColor = PureWhite, intensity = 0.36f)
+                    .border(1.dp, HazelnutBorder, aiBubbleShape)
             ) {
                 Column(modifier = Modifier.padding(14.dp)) {
                     Row(
@@ -799,11 +819,13 @@ private fun GeminiThinkingBubble() {
         label = "bar3"
     )
 
-    Surface(
-        color = PureSurface,
-        shape = RoundedCornerShape(20.dp),
-        border = BorderStroke(1.dp, HazelnutBorder),
-        modifier = Modifier.warmShadow(3.dp, RoundedCornerShape(20.dp))
+    Box(
+        modifier = Modifier
+            .warmShadow(4.dp, RoundedCornerShape(20.dp))
+            .clip(RoundedCornerShape(20.dp))
+            .background(CampusGradients.cardSilkLight)
+            .planarGlassSheen(highlightColor = PureWhite, intensity = 0.35f)
+            .border(1.dp, HazelnutBorder, RoundedCornerShape(20.dp))
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
@@ -820,7 +842,7 @@ private fun GeminiThinkingBubble() {
                             .width(3.5.dp)
                             .height((6 + factor * 10).dp)
                             .clip(RoundedCornerShape(50))
-                            .background(RoastedWalnut)
+                            .background(CampusGradients.brassMetallic)
                     )
                 }
             }
@@ -838,11 +860,15 @@ private fun GeminiThinkingBubble() {
 
 @Composable
 private fun GeminiStreamingBubble(partialText: String) {
-    Surface(
-        color = PureSurface,
-        shape = RoundedCornerShape(22.dp, 22.dp, 22.dp, 6.dp),
-        border = BorderStroke(1.2.dp, BrassGold),
-        modifier = Modifier.fillMaxWidth(0.94f)
+    val streamShape = RoundedCornerShape(22.dp, 22.dp, 22.dp, 6.dp)
+    Box(
+        modifier = Modifier
+            .fillMaxWidth(0.94f)
+            .warmShadow(4.dp, streamShape)
+            .clip(streamShape)
+            .background(CampusGradients.cardSilkLight)
+            .planarGlassSheen(highlightColor = BrassGoldSoft, intensity = 0.25f)
+            .border(1.2.dp, BrassGold, streamShape)
     ) {
         Column(modifier = Modifier.padding(14.dp)) {
             Text(

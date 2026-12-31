@@ -62,3 +62,15 @@ val LuminousEmerald = Color(0xFF34D399)
 val CobaltBeacon = Color(0xFF60A5FA)
 val MidnightCobaltTop = Color(0xFF0B192C)
 val MidnightCobaltBottom = Color(0xFF153158)
+val MidnightCobaltGlow = Color(0xFF1D4ED8)
+
+// Silk Canvas & Metallic Gradient Stop Tokens
+val SilkWarmMid = Color(0xFFF6EFE4)
+val SilkWarmBottom = Color(0xFFEEE4D5)
+val BrassDeep = Color(0xFFC58F56)
+val EspressoDeep = Color(0xFF120D09)
+val EmeraldSilkEnd = Color(0xFFD5EEDB)
+val CobaltSilkEnd = Color(0xFFDBE8FE)
+val CrimsonSilkEnd = Color(0xFFF8DAD6)
+val WalnutSilkEnd = Color(0xFFEFE1CE)
+

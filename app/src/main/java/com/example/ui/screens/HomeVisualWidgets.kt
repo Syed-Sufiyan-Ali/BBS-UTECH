@@ -78,13 +78,18 @@ import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.data.model.CampusPin
 import com.example.data.model.PinCategory
+import com.example.ui.components.PlanarMirrorReflection
 import com.example.ui.theme.BodyFontFamily
 import com.example.ui.theme.BrassGold
 import com.example.ui.theme.BrassGoldSoft
 import com.example.ui.theme.CampusCrimson
 import com.example.ui.theme.CampusEmerald
+import com.example.ui.theme.CampusGradients
 import com.example.ui.theme.CobaltBeacon
+import com.example.ui.theme.CobaltSilkEnd
+import com.example.ui.theme.CrimsonSilkEnd
 import com.example.ui.theme.DisplayFontFamily
+import com.example.ui.theme.EmeraldSilkEnd
 import com.example.ui.theme.EspressoBorder
 import com.example.ui.theme.EspressoObsidian
 import com.example.ui.theme.HazelnutBorder
@@ -98,6 +103,7 @@ import com.example.ui.theme.MistOutline
 import com.example.ui.theme.MonoFontFamily
 import com.example.ui.theme.PixelBlue
 import com.example.ui.theme.PixelBlueContainer
+import com.example.ui.theme.PixelBlueTint
 import com.example.ui.theme.PureSurface
 import com.example.ui.theme.PureWhite
 import com.example.ui.theme.RoastedBark
@@ -107,6 +113,7 @@ import com.example.ui.theme.SkyTeal
 import com.example.ui.theme.SlateGray
 import com.example.ui.theme.ToastedCreamTint
 import com.example.ui.theme.WalnutNight
+import com.example.ui.theme.planarGlassSheen
 import com.example.ui.theme.warmShadow
 
 @Composable
@@ -477,24 +484,25 @@ fun QuickCampusJumpRow(
                 animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy),
                 label = "chip_scale"
             )
-            Surface(
-                shape = RoundedCornerShape(50),
-                color = PureSurface,
-                border = BorderStroke(1.dp, HazelnutBorder),
+            Box(
                 modifier = Modifier
                     .heightIn(min = 48.dp)
                     .graphicsLayer {
                         scaleX = scale
                         scaleY = scale
                     }
-                    .warmShadow(4.dp, RoundedCornerShape(50))
+                    .warmShadow(5.dp, RoundedCornerShape(50))
                     .clip(RoundedCornerShape(50))
+                    .background(CampusGradients.cardSilkLight)
+                    .planarGlassSheen(highlightColor = PureWhite, intensity = 0.34f)
+                    .border(1.dp, HazelnutBorder, RoundedCornerShape(50))
                     .clickable(
                         interactionSource = interactionSource,
                         indication = null,
                         onClick = { onPinSelected(pin) }
                     )
-                    .testTag("quick_jump_${pin.id}")
+                    .testTag("quick_jump_${pin.id}"),
+                contentAlignment = Alignment.Center
             ) {
                 Row(
                     modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
@@ -534,29 +542,27 @@ fun SpotlightMapBentoCard(
         label = "spotlight_scale"
     )
 
-    Box(
-        modifier = modifier
-            .fillMaxWidth()
-            .graphicsLayer {
-                scaleX = scale
-                scaleY = scale
-            }
-            .warmShadow(10.dp, RoundedCornerShape(26.dp))
-            .clip(RoundedCornerShape(26.dp))
-            .background(
-                Brush.linearGradient(
-                    colors = listOf(MidnightCobaltTop, MidnightCobaltBottom)
+    Column(modifier = modifier.fillMaxWidth()) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .graphicsLayer {
+                    scaleX = scale
+                    scaleY = scale
+                }
+                .warmShadow(11.dp, RoundedCornerShape(26.dp))
+                .clip(RoundedCornerShape(26.dp))
+                .background(CampusGradients.cobaltSapphire)
+                .planarGlassSheen(highlightColor = CobaltBeacon, intensity = 0.18f)
+                .border(1.dp, CobaltBeacon.copy(alpha = 0.45f), RoundedCornerShape(26.dp))
+                .clickable(
+                    interactionSource = interactionSource,
+                    indication = null,
+                    onClick = onClick
                 )
-            )
-            .border(1.dp, CobaltBeacon.copy(alpha = 0.35f), RoundedCornerShape(26.dp))
-            .clickable(
-                interactionSource = interactionSource,
-                indication = null,
-                onClick = onClick
-            )
-            .testTag("pillar_campus_map")
-            .padding(20.dp)
-    ) {
+                .testTag("pillar_campus_map")
+                .padding(20.dp)
+        ) {
         Column {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -624,10 +630,13 @@ fun SpotlightMapBentoCard(
 
             Spacer(modifier = Modifier.height(14.dp))
 
-            Surface(
-                color = PureWhite,
-                shape = RoundedCornerShape(50),
-                modifier = Modifier.heightIn(min = 48.dp)
+            Box(
+                modifier = Modifier
+                    .heightIn(min = 48.dp)
+                    .clip(RoundedCornerShape(50))
+                    .background(Brush.linearGradient(listOf(PureWhite, PixelBlueTint)))
+                    .planarGlassSheen(highlightColor = PureWhite, intensity = 0.32f),
+                contentAlignment = Alignment.Center
             ) {
                 Row(
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
@@ -657,6 +666,12 @@ fun SpotlightMapBentoCard(
                 }
             }
         }
+        }
+        PlanarMirrorReflection(
+            reflectionColor = PixelBlue,
+            height = 12.dp,
+            intensity = 0.16f
+        )
     }
 }
 
@@ -673,12 +688,13 @@ fun CompactBentoModuleCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    Card(
-        colors = CardDefaults.cardColors(containerColor = PureSurface),
-        shape = RoundedCornerShape(24.dp),
-        border = BorderStroke(1.dp, HazelnutBorder),
-        elevation = CardDefaults.cardElevation(defaultElevation = 4.dp, hoveredElevation = 8.dp),
+    Box(
         modifier = modifier
+            .warmShadow(5.dp, RoundedCornerShape(24.dp))
+            .clip(RoundedCornerShape(24.dp))
+            .background(CampusGradients.cardSilkLight)
+            .planarGlassSheen(highlightColor = PureWhite, intensity = 0.36f)
+            .border(1.dp, HazelnutBorder, RoundedCornerShape(24.dp))
             .clickable(onClick = onClick)
             .testTag(testTag)
     ) {
@@ -774,13 +790,20 @@ fun ArchitecturalZoneCard(
     testTag: String,
     onClick: () -> Unit
 ) {
-    Card(
-        colors = CardDefaults.cardColors(containerColor = containerColor),
-        shape = RoundedCornerShape(24.dp),
-        border = BorderStroke(1.dp, borderColor),
-        elevation = CardDefaults.cardElevation(defaultElevation = 3.dp, hoveredElevation = 7.dp),
+    val gradientBrush = when (indexNumber) {
+        "01" -> Brush.linearGradient(listOf(PureSurface, containerColor, CrimsonSilkEnd))
+        "02" -> Brush.linearGradient(listOf(PureSurface, containerColor, CobaltSilkEnd))
+        else -> Brush.linearGradient(listOf(PureSurface, containerColor, EmeraldSilkEnd))
+    }
+
+    Box(
         modifier = Modifier
             .fillMaxWidth()
+            .warmShadow(4.dp, RoundedCornerShape(24.dp))
+            .clip(RoundedCornerShape(24.dp))
+            .background(gradientBrush)
+            .planarGlassSheen(highlightColor = PureWhite, intensity = 0.34f)
+            .border(1.dp, borderColor, RoundedCornerShape(24.dp))
             .clickable(onClick = onClick)
             .testTag(testTag)
     ) {
@@ -825,11 +848,13 @@ fun ArchitecturalZoneCard(
                 color = SlateGray
             )
             Spacer(modifier = Modifier.height(12.dp))
-            Surface(
-                color = PureSurface,
-                shape = RoundedCornerShape(50),
-                border = BorderStroke(1.dp, HazelnutBorder),
-                modifier = Modifier.warmShadow(elevation = 2.dp, shape = RoundedCornerShape(50))
+            Box(
+                modifier = Modifier
+                    .warmShadow(elevation = 2.dp, shape = RoundedCornerShape(50))
+                    .clip(RoundedCornerShape(50))
+                    .background(CampusGradients.cardSilkLight)
+                    .planarGlassSheen(highlightColor = PureWhite, intensity = 0.25f)
+                    .border(1.dp, HazelnutBorder, RoundedCornerShape(50))
             ) {
                 Row(
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
@@ -871,20 +896,18 @@ fun EspressoTeamTerminatorCard() {
         "Arham Qureshi" to "AQ"
     )
 
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .warmShadow(10.dp, RoundedCornerShape(28.dp))
-            .clip(RoundedCornerShape(28.dp))
-            .background(
-                Brush.linearGradient(
-                    colors = listOf(EspressoObsidian, RoastedBark, WalnutNight)
-                )
-            )
-            .border(1.dp, EspressoBorder, RoundedCornerShape(28.dp))
-            .testTag("team_terminator_credits_card")
-            .padding(20.dp)
-    ) {
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .warmShadow(10.dp, RoundedCornerShape(28.dp))
+                .clip(RoundedCornerShape(28.dp))
+                .background(CampusGradients.espressoHero)
+                .planarGlassSheen(highlightColor = BrassGoldSoft, intensity = 0.14f)
+                .border(1.dp, EspressoBorder, RoundedCornerShape(28.dp))
+                .testTag("team_terminator_credits_card")
+                .padding(20.dp)
+        ) {
         Column {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -980,20 +1003,20 @@ fun EspressoTeamTerminatorCard() {
                                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Surface(
-                                        color = BrassGold,
-                                        shape = CircleShape,
-                                        modifier = Modifier.size(32.dp)
+                                    Box(
+                                        modifier = Modifier
+                                            .size(32.dp)
+                                            .clip(CircleShape)
+                                            .background(CampusGradients.brassMetallic),
+                                        contentAlignment = Alignment.Center
                                     ) {
-                                        Box(contentAlignment = Alignment.Center) {
-                                            Text(
-                                                text = initials,
-                                                fontFamily = DisplayFontFamily,
-                                                fontSize = 10.5.sp,
-                                                fontWeight = FontWeight.ExtraBold,
-                                                color = EspressoObsidian
-                                            )
-                                        }
+                                        Text(
+                                            text = initials,
+                                            fontFamily = DisplayFontFamily,
+                                            fontSize = 10.5.sp,
+                                            fontWeight = FontWeight.ExtraBold,
+                                            color = EspressoObsidian
+                                        )
                                     }
                                     Spacer(modifier = Modifier.width(9.dp))
                                     Column(modifier = Modifier.weight(1f)) {
@@ -1020,5 +1043,11 @@ fun EspressoTeamTerminatorCard() {
                 }
             }
         }
+        }
+        PlanarMirrorReflection(
+            reflectionColor = RoastedWalnut,
+            height = 12.dp,
+            intensity = 0.14f
+        )
     }
 }

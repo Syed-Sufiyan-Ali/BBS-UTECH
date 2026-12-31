@@ -71,9 +71,16 @@ import com.example.ui.screens.LoginScreen
 import com.example.ui.screens.OutdoorMapScreen
 import com.example.ui.screens.PinDetailSheet
 import com.example.ui.screens.ScheduleScreen
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.graphics.Color
 import com.example.ui.theme.BodyFontFamily
 import com.example.ui.theme.BrassGold
+import com.example.ui.theme.BrassGoldSoft
+import com.example.ui.theme.CampusGradients
 import com.example.ui.theme.DisplayFontFamily
+import com.example.ui.theme.EspressoBorder
 import com.example.ui.theme.EspressoObsidian
 import com.example.ui.theme.HazelnutBorder
 import com.example.ui.theme.InkBlack
@@ -84,6 +91,7 @@ import com.example.ui.theme.PureSurface
 import com.example.ui.theme.RoastedWalnut
 import com.example.ui.theme.SlateGray
 import com.example.ui.theme.ToastedCreamTint
+import com.example.ui.theme.planarGlassSheen
 import com.example.ui.theme.warmShadow
 
 class MainActivity : ComponentActivity() {
@@ -179,36 +187,44 @@ fun BBSUTSDApp(
                 enter = fadeIn() + scaleIn(),
                 exit = fadeOut() + scaleOut()
             ) {
-                ExtendedFloatingActionButton(
-                    onClick = { showAssistantSheet = true },
-                    containerColor = EspressoObsidian,
-                    contentColor = BrassGold,
-                    shape = RoundedCornerShape(50),
+                Box(
                     modifier = Modifier
-                        .warmShadow(elevation = 10.dp, shape = RoundedCornerShape(50))
-                        .testTag("floating_ai_assistant_fab")
+                        .heightIn(min = 52.dp)
+                        .warmShadow(elevation = 12.dp, shape = RoundedCornerShape(50))
+                        .clip(RoundedCornerShape(50))
+                        .background(CampusGradients.espressoHero)
+                        .planarGlassSheen(highlightColor = BrassGoldSoft, intensity = 0.22f)
+                        .border(1.2.dp, BrassGold.copy(alpha = 0.55f), RoundedCornerShape(50))
+                        .clickable { showAssistantSheet = true }
+                        .testTag("floating_ai_assistant_fab"),
+                    contentAlignment = Alignment.Center
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(8.dp)
-                            .clip(CircleShape)
-                            .background(LuminousEmerald)
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Icon(
-                        imageVector = Icons.Default.AutoAwesome,
-                        contentDescription = "Open AI Campus Assistant",
-                        tint = BrassGold,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        text = "Ask AI",
-                        fontFamily = DisplayFontFamily,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = BrassGold
-                    )
+                    Row(
+                        modifier = Modifier.padding(horizontal = 18.dp, vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(8.dp)
+                                .clip(CircleShape)
+                                .background(LuminousEmerald)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Icon(
+                            imageVector = Icons.Default.AutoAwesome,
+                            contentDescription = "Open AI Campus Assistant",
+                            tint = BrassGold,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = "Ask AI",
+                            fontFamily = DisplayFontFamily,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = BrassGold
+                        )
+                    }
                 }
             }
         },
@@ -217,10 +233,11 @@ fun BBSUTSDApp(
                 modifier = Modifier
                     .fillMaxWidth()
                     .warmShadow(elevation = 10.dp)
+                    .background(CampusGradients.cardSilkLight)
             ) {
                 HorizontalDivider(color = HazelnutBorder, thickness = 1.dp)
                 NavigationBar(
-                    containerColor = PureSurface,
+                    containerColor = Color.Transparent,
                     tonalElevation = 0.dp,
                     windowInsets = WindowInsets.navigationBars,
                     modifier = Modifier.testTag("main_bottom_nav_bar")

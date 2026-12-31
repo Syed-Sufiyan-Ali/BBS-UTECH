@@ -87,18 +87,26 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.data.model.UserRole
+import com.example.ui.components.PlanarMirrorReflection
 import com.example.ui.theme.BodyFontFamily
+import com.example.ui.theme.BrassDeep
 import com.example.ui.theme.BrassGold
 import com.example.ui.theme.BrassGoldSoft
+import com.example.ui.theme.CampusEmerald
+import com.example.ui.theme.CampusEmeraldDark
+import com.example.ui.theme.CampusGradients
 import com.example.ui.theme.DisplayFontFamily
 import com.example.ui.theme.EspressoBorder
 import com.example.ui.theme.EspressoObsidian
 import com.example.ui.theme.IvoryCream
 import com.example.ui.theme.LuminousEmerald
 import com.example.ui.theme.MonoFontFamily
+import com.example.ui.theme.PureWhite
 import com.example.ui.theme.RoastedBark
 import com.example.ui.theme.SandstoneMuted
 import com.example.ui.theme.WalnutNight
+import com.example.ui.theme.planarGlassSheen
+import com.example.ui.theme.warmShadow
 import kotlinx.coroutines.delay
 import java.util.Calendar
 import kotlin.math.PI
@@ -143,6 +151,15 @@ fun LoginScreen(
             repeatMode = RepeatMode.Reverse
         ),
         label = "beacon_pulse"
+    )
+    val glassSweep by infiniteTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 4800, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "login_glass_sweep"
     )
 
     val dayLabel = remember {
@@ -277,8 +294,9 @@ fun LoginScreen(
                                 modifier = Modifier
                                     .size(88.dp)
                                     .clip(CircleShape)
-                                    .background(WalnutNight)
-                                    .border(2.dp, BrassGold, CircleShape)
+                                    .background(CampusGradients.walnutNightStage)
+                                    .planarGlassSheen(highlightColor = BrassGoldSoft, intensity = 0.24f)
+                                    .border(2.dp, CampusGradients.brassMetallic, CircleShape)
                             ) {
                                 Image(
                                     painter = painterResource(id = R.drawable.bbsutsd_signature_logo_1795881011709),
@@ -291,13 +309,23 @@ fun LoginScreen(
                             }
                         }
 
-                        Spacer(modifier = Modifier.height(12.dp))
+                        // Planar Mirror Floor Reflection beneath Crest Medallion
+                        PlanarMirrorReflection(
+                            reflectionColor = BrassGold,
+                            height = 14.dp,
+                            intensity = 0.28f,
+                            modifier = Modifier.width(124.dp)
+                        )
+
+                        Spacer(modifier = Modifier.height(6.dp))
 
                         // Live Campus Pulse Pill
-                        Surface(
-                            color = WalnutNight.copy(alpha = 0.88f),
-                            shape = RoundedCornerShape(50),
-                            border = BorderStroke(1.dp, EspressoBorder)
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(50))
+                                .background(CampusGradients.walnutNightStage)
+                                .planarGlassSheen(highlightColor = BrassGoldSoft, intensity = 0.14f)
+                                .border(1.dp, EspressoBorder, RoundedCornerShape(50))
                         ) {
                             Row(
                                 modifier = Modifier.padding(horizontal = 13.dp, vertical = 6.dp),
@@ -371,16 +399,17 @@ fun LoginScreen(
                             badge = "CAMPUS COMPANION",
                             icon = Icons.Default.School,
                             accentColor = BrassGold,
-                            containerGradient = listOf(WalnutNight, Color(0xFF2B1F16)),
-                            borderColor = BrassGold.copy(alpha = 0.55f),
+                            containerGradient = listOf(WalnutNight, RoastedBark, Color(0xFF1F1610)),
+                            borderColor = BrassGold.copy(alpha = 0.58f),
                             featurePills = listOf(
                                 Icons.Default.Explore to "$pinCount Map Pins",
                                 Icons.Default.AutoAwesome to "Gemini AI",
                                 Icons.Default.DirectionsBus to "$busCount Buses"
                             ),
                             buttonLabel = "Continue as Student",
-                            buttonContainer = BrassGold,
+                            buttonGradient = listOf(BrassGoldSoft, BrassGold, BrassDeep),
                             buttonContent = EspressoObsidian,
+                            sweepProgress = glassSweep,
                             testTag = "login_student_button",
                             onClick = { onSelectRole(UserRole.STUDENT) }
                         )
@@ -391,29 +420,32 @@ fun LoginScreen(
                             badge = "MANAGEMENT CONSOLE",
                             icon = Icons.Default.AdminPanelSettings,
                             accentColor = LuminousEmerald,
-                            containerGradient = listOf(Color(0xFF1E2620), RoastedBark),
-                            borderColor = LuminousEmerald.copy(alpha = 0.48f),
+                            containerGradient = listOf(Color(0xFF1D2B22), Color(0xFF231C16), RoastedBark),
+                            borderColor = LuminousEmerald.copy(alpha = 0.52f),
                             featurePills = listOf(
                                 Icons.Default.CalendarMonth to "$classCount Classes",
                                 Icons.Default.DirectionsBus to "$busCount Buses",
                                 Icons.Default.Settings to "Settings"
                             ),
                             buttonLabel = "Open Admin Portal",
-                            buttonContainer = LuminousEmerald,
-                            buttonContent = EspressoObsidian,
+                            buttonGradient = listOf(LuminousEmerald, CampusEmerald, CampusEmeraldDark),
+                            buttonContent = PureWhite,
+                            sweepProgress = (glassSweep + 0.5f) % 1f,
                             testTag = "login_admin_button",
                             onClick = { onSelectRole(UserRole.ADMIN) }
                         )
                     }
                 }
 
-                Spacer(modifier = Modifier.height(18.dp))
+                Spacer(modifier = Modifier.height(14.dp))
 
-                Surface(
-                    color = WalnutNight.copy(alpha = 0.55f),
-                    shape = RoundedCornerShape(16.dp),
-                    border = BorderStroke(1.dp, EspressoBorder),
-                    modifier = Modifier.fillMaxWidth()
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(CampusGradients.walnutNightStage)
+                        .planarGlassSheen(highlightColor = BrassGoldSoft, intensity = 0.10f)
+                        .border(1.dp, EspressoBorder, RoundedCornerShape(16.dp))
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
@@ -465,8 +497,9 @@ private fun ImmersiveRoleCard(
     borderColor: Color,
     featurePills: List<Pair<ImageVector, String>>,
     buttonLabel: String,
-    buttonContainer: Color,
+    buttonGradient: List<Color>,
     buttonContent: Color,
+    sweepProgress: Float,
     testTag: String,
     onClick: () -> Unit
 ) {
@@ -478,135 +511,164 @@ private fun ImmersiveRoleCard(
         label = "role_card_scale"
     )
 
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .graphicsLayer {
-                scaleX = scale
-                scaleY = scale
-            }
-            .clip(RoundedCornerShape(26.dp))
-            .background(Brush.linearGradient(colors = containerGradient))
-            .border(1.2.dp, borderColor, RoundedCornerShape(26.dp))
-            .clickable(
-                interactionSource = interactionSource,
-                indication = null,
-                onClick = onClick
-            )
-            .testTag(testTag)
-    ) {
-        Column(modifier = Modifier.padding(18.dp)) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier
-                        .size(48.dp)
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(accentColor.copy(alpha = 0.16f))
-                        .border(1.dp, accentColor.copy(alpha = 0.45f), RoundedCornerShape(16.dp))
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .graphicsLayer {
+                    scaleX = scale
+                    scaleY = scale
+                }
+                .warmShadow(12.dp, RoundedCornerShape(26.dp))
+                .clip(RoundedCornerShape(26.dp))
+                .background(Brush.linearGradient(colors = containerGradient))
+                .planarGlassSheen(
+                    highlightColor = accentColor,
+                    intensity = 0.14f,
+                    sweepProgress = sweepProgress
+                )
+                .border(1.2.dp, borderColor, RoundedCornerShape(26.dp))
+                .clickable(
+                    interactionSource = interactionSource,
+                    indication = null,
+                    onClick = onClick
+                )
+                .testTag(testTag)
+        ) {
+            Column(modifier = Modifier.padding(18.dp)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Icon(
-                        imageVector = icon,
-                        contentDescription = title,
-                        tint = accentColor,
-                        modifier = Modifier.size(25.dp)
-                    )
-                }
-
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = badge,
-                        fontFamily = MonoFontFamily,
-                        fontSize = 9.5.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = accentColor
-                    )
-                    Text(
-                        text = title,
-                        fontFamily = DisplayFontFamily,
-                        fontSize = 21.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = IvoryCream
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.height(10.dp))
-
-            Text(
-                text = subtitle,
-                fontFamily = BodyFontFamily,
-                fontSize = 12.5.sp,
-                lineHeight = 18.sp,
-                color = SandstoneMuted
-            )
-
-            Spacer(modifier = Modifier.height(12.dp))
-
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                featurePills.forEach { (pillIcon, pillText) ->
-                    Surface(
-                        color = EspressoObsidian.copy(alpha = 0.65f),
-                        shape = RoundedCornerShape(50),
-                        border = BorderStroke(1.dp, EspressoBorder)
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .size(48.dp)
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(
+                                Brush.linearGradient(
+                                    colors = listOf(accentColor.copy(alpha = 0.28f), WalnutNight)
+                                )
+                            )
+                            .planarGlassSheen(highlightColor = PureWhite, intensity = 0.22f)
+                            .border(1.dp, accentColor.copy(alpha = 0.50f), RoundedCornerShape(16.dp))
                     ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
-                            verticalAlignment = Alignment.CenterVertically
+                        Icon(
+                            imageVector = icon,
+                            contentDescription = title,
+                            tint = accentColor,
+                            modifier = Modifier.size(25.dp)
+                        )
+                    }
+
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = badge,
+                            fontFamily = MonoFontFamily,
+                            fontSize = 9.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = accentColor
+                        )
+                        Text(
+                            text = title,
+                            fontFamily = DisplayFontFamily,
+                            fontSize = 21.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = IvoryCream
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(10.dp))
+
+                Text(
+                    text = subtitle,
+                    fontFamily = BodyFontFamily,
+                    fontSize = 12.5.sp,
+                    lineHeight = 18.sp,
+                    color = SandstoneMuted
+                )
+
+                Spacer(modifier = Modifier.height(12.dp))
+
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    featurePills.forEach { (pillIcon, pillText) ->
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(50))
+                                .background(
+                                    Brush.linearGradient(
+                                        listOf(WalnutNight.copy(alpha = 0.85f), EspressoObsidian.copy(alpha = 0.90f))
+                                    )
+                                )
+                                .planarGlassSheen(highlightColor = accentColor, intensity = 0.10f)
+                                .border(1.dp, EspressoBorder, RoundedCornerShape(50))
                         ) {
-                            Icon(
-                                imageVector = pillIcon,
-                                contentDescription = null,
-                                tint = accentColor,
-                                modifier = Modifier.size(12.dp)
-                            )
-                            Spacer(modifier = Modifier.width(5.dp))
-                            Text(
-                                text = pillText,
-                                fontFamily = MonoFontFamily,
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = IvoryCream
-                            )
+                            Row(
+                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    imageVector = pillIcon,
+                                    contentDescription = null,
+                                    tint = accentColor,
+                                    modifier = Modifier.size(12.dp)
+                                )
+                                Spacer(modifier = Modifier.width(5.dp))
+                                Text(
+                                    text = pillText,
+                                    fontFamily = MonoFontFamily,
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = IvoryCream
+                                )
+                            }
                         }
                     }
                 }
-            }
 
-            Spacer(modifier = Modifier.height(14.dp))
+                Spacer(modifier = Modifier.height(14.dp))
 
-            Surface(
-                color = buttonContainer,
-                shape = RoundedCornerShape(50),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 13.dp),
-                    horizontalArrangement = Arrangement.Center,
-                    verticalAlignment = Alignment.CenterVertically
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(50))
+                        .background(Brush.linearGradient(colors = buttonGradient))
+                        .planarGlassSheen(highlightColor = PureWhite, intensity = 0.28f)
+                        .border(1.dp, PureWhite.copy(alpha = 0.24f), RoundedCornerShape(50))
                 ) {
-                    Text(
-                        text = buttonLabel,
-                        fontFamily = DisplayFontFamily,
-                        fontSize = 13.5.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = buttonContent
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.ArrowForward,
-                        contentDescription = null,
-                        tint = buttonContent,
-                        modifier = Modifier.size(16.dp)
-                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 13.dp),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = buttonLabel,
+                            fontFamily = DisplayFontFamily,
+                            fontSize = 13.5.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = buttonContent
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                            contentDescription = null,
+                            tint = buttonContent,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
                 }
             }
         }
+        PlanarMirrorReflection(
+            reflectionColor = accentColor,
+            height = 12.dp,
+            intensity = 0.16f
+        )
     }
 }

@@ -48,6 +48,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.border
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -62,6 +65,7 @@ import com.example.ui.theme.CampusEmerald
 import com.example.ui.theme.CampusEmeraldBorder
 import com.example.ui.theme.CampusEmeraldDark
 import com.example.ui.theme.CampusEmeraldTint
+import com.example.ui.theme.CampusGradients
 import com.example.ui.theme.DisplayFontFamily
 import com.example.ui.theme.HazelnutBorder
 import com.example.ui.theme.InkBlack
@@ -77,6 +81,7 @@ import com.example.ui.theme.SlateGray
 import com.example.ui.theme.ToastedCreamTint
 import com.example.ui.theme.TonalMist
 import com.example.ui.theme.nuttyButtonElevation
+import com.example.ui.theme.planarGlassSheen
 import com.example.ui.theme.warmShadow
 import androidx.compose.material3.ButtonDefaults
 
@@ -111,12 +116,14 @@ fun BusesScreen(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(PorcelainCanvas)
+            .background(CampusGradients.silkCanvas)
     ) {
-        // Minimalist Pixel Header
-        Surface(
-            color = PureSurface,
-            modifier = Modifier.fillMaxWidth()
+        // Gradient Architectural Header
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(CampusGradients.cardSilkLight)
+                .planarGlassSheen(highlightColor = PureWhite, intensity = 0.28f)
         ) {
             Column(
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)
@@ -144,18 +151,17 @@ fun BusesScreen(
                 .padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            // Transport Office Header Banner
+            // Transport Office Gradient Banner
             item {
                 Spacer(modifier = Modifier.height(12.dp))
-                Card(
-                    colors = CardDefaults.cardColors(containerColor = PureSurface),
-                    shape = RoundedCornerShape(24.dp),
-                    border = BorderStroke(1.dp, HazelnutBorder),
-                    elevation = CardDefaults.cardElevation(
-                        defaultElevation = 4.dp,
-                        hoveredElevation = 7.dp
-                    ),
-                    modifier = Modifier.fillMaxWidth()
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .warmShadow(5.dp, RoundedCornerShape(24.dp))
+                        .clip(RoundedCornerShape(24.dp))
+                        .background(CampusGradients.cardSilkLight)
+                        .planarGlassSheen(highlightColor = PureWhite, intensity = 0.36f)
+                        .border(1.dp, HazelnutBorder, RoundedCornerShape(24.dp))
                 ) {
                     Column(modifier = Modifier.padding(16.dp)) {
                         Surface(
@@ -414,16 +420,18 @@ private fun BusPointRouteCard(
 ) {
     var expanded by remember(route.pointNumber, defaultExpanded) { mutableStateOf(defaultExpanded) }
 
-    Card(
-        colors = CardDefaults.cardColors(containerColor = PureSurface),
-        shape = RoundedCornerShape(24.dp),
-        border = BorderStroke(1.dp, if (expanded) RoastedWalnut.copy(alpha = 0.45f) else HazelnutBorder),
-        elevation = CardDefaults.cardElevation(
-            defaultElevation = 4.dp,
-            hoveredElevation = 7.dp
-        ),
+    Box(
         modifier = Modifier
             .fillMaxWidth()
+            .warmShadow(5.dp, RoundedCornerShape(24.dp))
+            .clip(RoundedCornerShape(24.dp))
+            .background(CampusGradients.cardSilkLight)
+            .planarGlassSheen(highlightColor = PureWhite, intensity = 0.36f)
+            .border(
+                1.dp,
+                if (expanded) RoastedWalnut.copy(alpha = 0.48f) else HazelnutBorder,
+                RoundedCornerShape(24.dp)
+            )
             .testTag("bus_point_card_${route.pointNumber}")
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
@@ -438,9 +446,11 @@ private fun BusPointRouteCard(
                     modifier = Modifier.weight(1f),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Surface(
-                        color = PixelBlue,
-                        shape = RoundedCornerShape(50)
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(50))
+                            .background(CampusGradients.cobaltAction)
+                            .planarGlassSheen(highlightColor = PureWhite, intensity = 0.25f)
                     ) {
                         val badgeLabel = when {
                             route.pointNumber <= 5 -> "Bus No. 0${route.pointNumber}"
@@ -507,7 +517,9 @@ private fun BusPointRouteCard(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(TonalMist, RoundedCornerShape(16.dp))
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(CampusGradients.toastedCreamSilk)
+                    .planarGlassSheen(highlightColor = PureWhite, intensity = 0.25f)
                     .padding(horizontal = 12.dp, vertical = 10.dp),
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {

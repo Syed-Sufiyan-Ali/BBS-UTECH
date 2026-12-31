@@ -45,6 +45,9 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.border
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -52,10 +55,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.ui.MainViewModel
 import com.example.ui.theme.BodyFontFamily
+import com.example.ui.theme.BrassGold
+import com.example.ui.theme.BrassGoldSoft
 import com.example.ui.theme.CampusEmerald
 import com.example.ui.theme.CampusEmeraldBorder
 import com.example.ui.theme.CampusEmeraldDark
 import com.example.ui.theme.CampusEmeraldTint
+import com.example.ui.theme.CampusGradients
 import com.example.ui.theme.DisplayFontFamily
 import com.example.ui.theme.HazelnutBorder
 import com.example.ui.theme.InkBlack
@@ -73,6 +79,7 @@ import com.example.ui.theme.RoastedWalnut
 import com.example.ui.theme.SlateGray
 import com.example.ui.theme.ToastedCreamTint
 import com.example.ui.theme.TonalMist
+import com.example.ui.theme.planarGlassSheen
 import com.example.ui.theme.warmShadow
 import java.util.Calendar
 
@@ -113,12 +120,14 @@ fun ScheduleScreen(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(PorcelainCanvas)
+            .background(CampusGradients.silkCanvas)
     ) {
-        // Pixel Header
-        Surface(
-            color = PureSurface,
-            modifier = Modifier.fillMaxWidth()
+        // Gradient Architectural Header
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(CampusGradients.cardSilkLight)
+                .planarGlassSheen(highlightColor = PureWhite, intensity = 0.25f)
         ) {
             Row(
                 modifier = Modifier
@@ -143,15 +152,20 @@ fun ScheduleScreen(
                     )
                 }
 
-                Surface(
-                    color = if (isCurrentSaved) CampusEmeraldTint else ToastedCreamTint,
-                    shape = RoundedCornerShape(50),
-                    border = BorderStroke(
-                        1.dp,
-                        if (isCurrentSaved) CampusEmeraldBorder else HazelnutBorder
-                    ),
+                Box(
                     modifier = Modifier
                         .warmShadow(elevation = 3.dp, shape = RoundedCornerShape(50))
+                        .clip(RoundedCornerShape(50))
+                        .background(
+                            if (isCurrentSaved) CampusGradients.emeraldSilkCard
+                            else CampusGradients.toastedCreamSilk
+                        )
+                        .planarGlassSheen(highlightColor = PureWhite, intensity = 0.30f)
+                        .border(
+                            1.dp,
+                            if (isCurrentSaved) CampusEmeraldBorder else HazelnutBorder,
+                            RoundedCornerShape(50)
+                        )
                         .clickable {
                             viewModel.saveMySchedulePreference(selectedDept, selectedSemester, selectedSection)
                         }
@@ -179,19 +193,22 @@ fun ScheduleScreen(
                 }
             }
 
-            Surface(
-                color = CampusEmeraldTint,
-                shape = RoundedCornerShape(16.dp),
-                border = BorderStroke(1.dp, CampusEmeraldBorder),
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(start = 16.dp, end = 16.dp, bottom = 10.dp)
                     .warmShadow(elevation = 3.dp, shape = RoundedCornerShape(16.dp))
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(CampusGradients.emeraldSilkCard)
+                    .planarGlassSheen(highlightColor = PureWhite, intensity = 0.36f)
+                    .border(1.dp, CampusEmeraldBorder, RoundedCornerShape(16.dp))
                     .clickable { viewModel.openBusTimings() }
                     .testTag("schedule_open_bus_timetables")
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
@@ -424,21 +441,21 @@ fun ScheduleScreen(
                     val isOngoing = item.startMinutes <= currentMinutes && item.endMinutes >= currentMinutes
                     val isUpcoming = item.startMinutes > currentMinutes
 
-                    Card(
-                        colors = CardDefaults.cardColors(
-                            containerColor = if (isOngoing) CampusEmeraldTint else PureSurface
-                        ),
-                        shape = RoundedCornerShape(24.dp),
-                        border = BorderStroke(
-                            if (isOngoing) 1.5.dp else 1.dp,
-                            if (isOngoing) CampusEmerald else HazelnutBorder
-                        ),
-                        elevation = CardDefaults.cardElevation(
-                            defaultElevation = 4.dp,
-                            hoveredElevation = 7.dp
-                        ),
+                    Box(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .warmShadow(elevation = 5.dp, shape = RoundedCornerShape(24.dp))
+                            .clip(RoundedCornerShape(24.dp))
+                            .background(
+                                if (isOngoing) CampusGradients.emeraldSilkCard
+                                else CampusGradients.cardSilkLight
+                            )
+                            .planarGlassSheen(highlightColor = PureWhite, intensity = 0.34f)
+                            .border(
+                                if (isOngoing) 1.5.dp else 1.dp,
+                                if (isOngoing) CampusEmerald else HazelnutBorder,
+                                RoundedCornerShape(24.dp)
+                            )
                             .testTag("class_card_${item.subjectCode}")
                     ) {
                         Column(modifier = Modifier.padding(16.dp)) {
@@ -556,7 +573,8 @@ fun ScheduleScreen(
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .background(TonalMist, RoundedCornerShape(16.dp))
+                                    .clip(RoundedCornerShape(16.dp))
+                                    .background(CampusGradients.toastedCreamSilk)
                                     .padding(horizontal = 12.dp, vertical = 9.dp),
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
@@ -584,12 +602,12 @@ fun ScheduleScreen(
                                 }
 
                                 if (viewModel.repository.getPinById(item.locationPinId) != null) {
-                                    Surface(
-                                        color = PureSurface,
-                                        shape = RoundedCornerShape(50),
-                                        border = BorderStroke(1.dp, HazelnutBorder),
+                                    Box(
                                         modifier = Modifier
                                             .warmShadow(elevation = 3.dp, shape = RoundedCornerShape(50))
+                                            .clip(RoundedCornerShape(50))
+                                            .background(CampusGradients.cobaltAction)
+                                            .planarGlassSheen(highlightColor = PureWhite, intensity = 0.25f)
                                             .clickable { viewModel.locatePinById(item.locationPinId) }
                                             .testTag("locate_room_${item.subjectCode}")
                                     ) {
@@ -600,14 +618,14 @@ fun ScheduleScreen(
                                             Icon(
                                                 imageVector = Icons.Default.NearMe,
                                                 contentDescription = null,
-                                                tint = PixelBlue,
+                                                tint = PureWhite,
                                                 modifier = Modifier.size(13.dp)
                                             )
                                             Spacer(modifier = Modifier.width(4.dp))
                                             Text(
                                                 text = "Map",
                                                 fontFamily = BodyFontFamily,
-                                                color = PixelBlue,
+                                                color = PureWhite,
                                                 fontSize = 11.5.sp,
                                                 fontWeight = FontWeight.SemiBold
                                             )

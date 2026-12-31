@@ -48,6 +48,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
@@ -63,9 +64,11 @@ import com.example.data.model.CampusPin
 import com.example.ui.theme.BrassGold
 import com.example.ui.theme.BrassGoldSoft
 import com.example.ui.theme.CampusCrimson
+import com.example.ui.theme.CampusGradients
 import com.example.ui.theme.CobaltBeacon
 import com.example.ui.theme.DisplayFontFamily
 import com.example.ui.theme.EspressoBorder
+import com.example.ui.theme.EspressoDeep
 import com.example.ui.theme.EspressoObsidian
 import com.example.ui.theme.IvoryCream
 import com.example.ui.theme.LuminousEmerald
@@ -75,6 +78,7 @@ import com.example.ui.theme.RoastedBark
 import com.example.ui.theme.RoastedWalnut
 import com.example.ui.theme.SandstoneMuted
 import com.example.ui.theme.WalnutNight
+import com.example.ui.theme.planarGlassSheen
 import kotlinx.coroutines.launch
 import kotlin.math.PI
 import kotlin.math.cos
@@ -175,12 +179,13 @@ fun Interactive3DCampusCard(
         scope.launch { pitchAnim.animateTo(targetPitch, cameraSpec) }
     }
 
-    Surface(
-        shape = RoundedCornerShape(24.dp),
-        color = RoastedBark,
-        border = BorderStroke(1.dp, EspressoBorder),
+    Box(
         modifier = modifier
             .fillMaxWidth()
+            .clip(RoundedCornerShape(24.dp))
+            .background(CampusGradients.walnutNightStage)
+            .planarGlassSheen(highlightColor = BrassGoldSoft, intensity = 0.11f)
+            .border(1.dp, EspressoBorder, RoundedCornerShape(24.dp))
             .testTag("campus_3d_diorama_card")
     ) {
         Column(modifier = Modifier.padding(14.dp)) {
@@ -248,13 +253,23 @@ fun Interactive3DCampusCard(
 
             Spacer(modifier = Modifier.height(8.dp))
 
-            // Smooth 60/120fps Interactive 3D Viewport Canvas
+            // Smooth 60/120fps Interactive 3D Viewport Canvas with Planar Glass & Mirror Floor
+            val sweepPhase = (animTimeSec * 0.16f) % 1f
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(210.dp)
+                    .height(216.dp)
                     .clip(RoundedCornerShape(18.dp))
-                    .background(EspressoObsidian)
+                    .background(
+                        Brush.verticalGradient(
+                            colors = listOf(EspressoDeep, EspressoObsidian, WalnutNight.copy(alpha = 0.72f))
+                        )
+                    )
+                    .planarGlassSheen(
+                        highlightColor = BrassGoldSoft,
+                        intensity = 0.13f,
+                        sweepProgress = sweepPhase
+                    )
                     .border(1.dp, EspressoBorder, RoundedCornerShape(18.dp))
                     .pointerInput(Unit) {
                         detectDragGestures { change, dragAmount ->
@@ -342,19 +357,30 @@ fun Interactive3DCampusCard(
             ) {
                 items(landmarks, key = { it.id }) { lm ->
                     val isSelected = lm.id == selectedId
-                    Surface(
-                        color = if (isSelected) BrassGold else WalnutNight,
-                        shape = RoundedCornerShape(50),
-                        border = BorderStroke(1.dp, if (isSelected) BrassGold else EspressoBorder),
+                    Box(
                         modifier = Modifier
                             .heightIn(min = 48.dp)
                             .clip(RoundedCornerShape(50))
+                            .background(
+                                if (isSelected) CampusGradients.brassMetallic
+                                else CampusGradients.walnutNightStage
+                            )
+                            .planarGlassSheen(
+                                highlightColor = if (isSelected) PureWhite else BrassGoldSoft,
+                                intensity = if (isSelected) 0.24f else 0.08f
+                            )
+                            .border(
+                                1.dp,
+                                if (isSelected) BrassGoldSoft else EspressoBorder,
+                                RoundedCornerShape(50)
+                            )
                             .clickable {
                                 selectedId = lm.id
                                 autoOrbit = false
                                 val targetYaw = if (lm.x < 0f) 54f else 318f
                                 animateCamera(targetYaw, 30f)
-                            }
+                            },
+                        contentAlignment = Alignment.Center
                     ) {
                         Row(
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
@@ -382,11 +408,13 @@ fun Interactive3DCampusCard(
             Spacer(modifier = Modifier.height(10.dp))
 
             // Selected Building Action Bar
-            Surface(
-                color = WalnutNight.copy(alpha = 0.85f),
-                shape = RoundedCornerShape(16.dp),
-                border = BorderStroke(1.dp, EspressoBorder),
-                modifier = Modifier.fillMaxWidth()
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(CampusGradients.walnutNightStage)
+                    .planarGlassSheen(highlightColor = BrassGoldSoft, intensity = 0.09f)
+                    .border(1.dp, EspressoBorder, RoundedCornerShape(16.dp))
             ) {
                 Row(
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
@@ -412,13 +440,14 @@ fun Interactive3DCampusCard(
                         )
                     }
                     Spacer(modifier = Modifier.width(8.dp))
-                    Surface(
-                        color = BrassGold,
-                        shape = RoundedCornerShape(50),
+                    Box(
                         modifier = Modifier
                             .heightIn(min = 48.dp)
                             .clip(RoundedCornerShape(50))
-                            .clickable { onLocatePinById(activeLandmark.id) }
+                            .background(CampusGradients.brassMetallic)
+                            .planarGlassSheen(highlightColor = PureWhite, intensity = 0.28f)
+                            .clickable { onLocatePinById(activeLandmark.id) },
+                        contentAlignment = Alignment.Center
                     ) {
                         Row(
                             modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
@@ -621,71 +650,146 @@ private fun DrawScope.drawCampusScene3D(
         }
     }
 
-    // 1. Espresso Baseboard Plinth & Brass Trim
+    // Planar Mirror Floor + Architectural Campus Buildings
+    val buildingBoxes = listOf(
+        // Main Gates Twin Arch Pillars
+        Box3D(-3.8f, 0f, 2.7f, 0.28f, 0.85f, 0.28f, BrassGold, IvoryCream.copy(alpha = 0.90f), SandstoneMuted.copy(alpha = 0.82f)),
+        Box3D(-3.0f, 0f, 2.7f, 0.28f, 0.85f, 0.28f, BrassGold, IvoryCream.copy(alpha = 0.90f), SandstoneMuted.copy(alpha = 0.82f)),
+        Box3D(-3.4f, 0.85f, 2.7f, 1.25f, 0.16f, 0.30f, BrassGoldSoft, BrassGold, RoastedWalnut),
+        // Old Academic & Admin Complex (West Terracotta)
+        Box3D(-3.1f, 0f, -2.0f, 1.7f, 0.62f, 1.15f, IvoryCream, IvoryCream.copy(alpha = 0.90f), SandstoneMuted.copy(alpha = 0.82f)),
+        Box3D(-3.1f, 0.62f, -2.0f, 1.3f, 0.42f, 0.85f, CampusCrimson, CampusCrimson.copy(alpha = 0.82f), CampusCrimson.copy(alpha = 0.68f)),
+        // Electronics & CS Spiderfy Labs
+        Box3D(-1.4f, 0f, -0.3f, 1.15f, 0.56f, 0.95f, CobaltBeacon.copy(alpha = 0.85f), IvoryCream.copy(alpha = 0.90f), CobaltBeacon.copy(alpha = 0.55f)),
+        // Points Stop Canopy
+        Box3D(-0.8f, 0f, 1.9f, 1.1f, 0.09f, 0.58f, WalnutNight, EspressoObsidian, EspressoObsidian),
+        Box3D(-0.8f, 0.45f, 1.9f, 1.15f, 0.09f, 0.62f, BrassGold, BrassGoldSoft, RoastedWalnut),
+        // Central Library Rotunda (stepped 3D tiers)
+        Box3D(1.3f, 0f, -0.6f, 1.35f, 0.55f, 1.35f, IvoryCream, IvoryCream.copy(alpha = 0.90f), SandstoneMuted.copy(alpha = 0.82f)),
+        Box3D(1.3f, 0.55f, -0.6f, 1.05f, 0.42f, 1.05f, CobaltBeacon, CobaltBeacon.copy(alpha = 0.78f), CobaltBeacon.copy(alpha = 0.62f)),
+        Box3D(1.3f, 0.97f, -0.6f, 1.12f, 0.08f, 1.12f, BrassGold, BrassGoldSoft, RoastedWalnut),
+        // New Academic & Smart Classrooms Complex
+        Box3D(3.1f, 0f, -2.1f, 1.85f, 0.88f, 1.1f, BrassGoldSoft, IvoryCream, CobaltBeacon.copy(alpha = 0.48f)),
+        // Campus Mosque (White Sanctuary + Stepped Dome + Minarets)
+        Box3D(3.2f, 0f, 1.1f, 1.25f, 0.55f, 1.25f, PureWhite, IvoryCream, SandstoneMuted),
+        Box3D(3.2f, 0.55f, 1.1f, 0.75f, 0.38f, 0.75f, PureWhite, BrassGoldSoft, IvoryCream),
+        Box3D(3.2f, 0.93f, 1.1f, 0.38f, 0.25f, 0.38f, BrassGold, BrassGoldSoft, BrassGold),
+        Box3D(2.65f, 0f, 0.55f, 0.16f, 1.22f, 0.16f, BrassGold, PureWhite, SandstoneMuted),
+        Box3D(3.75f, 0f, 0.55f, 0.16f, 1.22f, 0.16f, BrassGold, PureWhite, SandstoneMuted),
+        // University Cafeteria
+        Box3D(1.2f, 0f, 2.2f, 1.2f, 0.45f, 0.88f, BrassGold, IvoryCream.copy(alpha = 0.90f), SandstoneMuted.copy(alpha = 0.82f))
+    )
+
+    // 1. Planar Floor Mirror Plane (Glossy Dark Obsidian Plinth + Mirrored Reflection Pass)
+    val plinthCorners = listOf(
+        transformPoint(Vec3(-4.4f, 0f, -3.4f)).first,
+        transformPoint(Vec3(4.4f, 0f, -3.4f)).first,
+        transformPoint(Vec3(4.4f, 0f, 3.4f)).first,
+        transformPoint(Vec3(-4.4f, 0f, 3.4f)).first
+    )
+    val plinthPath = Path().apply {
+        moveTo(plinthCorners[0].x, plinthCorners[0].y)
+        lineTo(plinthCorners[1].x, plinthCorners[1].y)
+        lineTo(plinthCorners[2].x, plinthCorners[2].y)
+        lineTo(plinthCorners[3].x, plinthCorners[3].y)
+        close()
+    }
+    drawPath(
+        path = plinthPath,
+        brush = Brush.linearGradient(
+            colors = listOf(EspressoDeep, RoastedBark, WalnutNight.copy(alpha = 0.92f)),
+            start = plinthCorners[0],
+            end = plinthCorners[2]
+        )
+    )
+
+    // Inverted Planar Reflections across y = 0 mirror plane beneath the glass surface
+    val reflectionPolys = mutableListOf<ProjectedPoly>()
+    fun addReflectedBox(box: Box3D) {
+        val hx = box.sx * 0.5f
+        val hz = box.sz * 0.5f
+        val refSy = box.sy * 0.72f
+        val y0 = -box.cy * 0.72f
+        val y1 = y0 - refSy
+        val rv = arrayOf(
+            Vec3(box.cx - hx, y0, box.cz - hz),
+            Vec3(box.cx + hx, y0, box.cz - hz),
+            Vec3(box.cx + hx, y0, box.cz + hz),
+            Vec3(box.cx - hx, y0, box.cz + hz),
+            Vec3(box.cx - hx, y1, box.cz - hz),
+            Vec3(box.cx + hx, y1, box.cz - hz),
+            Vec3(box.cx + hx, y1, box.cz + hz),
+            Vec3(box.cx - hx, y1, box.cz + hz)
+        )
+        val proj = rv.map { transformPoint(it) }
+        val rFaces = listOf(
+            listOf(3, 2, 6, 7) to box.frontColor.copy(alpha = 0.16f),
+            listOf(0, 1, 5, 4) to box.frontColor.copy(alpha = 0.12f),
+            listOf(1, 2, 6, 5) to box.sideColor.copy(alpha = 0.14f),
+            listOf(0, 3, 7, 4) to box.sideColor.copy(alpha = 0.12f)
+        )
+        rFaces.forEach { (idx, col) ->
+            val pts = idx.map { proj[it].first }
+            val avgDepth = idx.map { proj[it].second }.average().toFloat()
+            reflectionPolys.add(ProjectedPoly(pts, col, null, avgDepth))
+        }
+    }
+    buildingBoxes.forEach { addReflectedBox(it) }
+    reflectionPolys.sortByDescending { it.depth }
+    reflectionPolys.forEach { rp ->
+        val p = Path().apply {
+            moveTo(rp.points[0].x, rp.points[0].y)
+            for (i in 1 until rp.points.size) lineTo(rp.points[i].x, rp.points[i].y)
+            close()
+        }
+        drawPath(p, rp.fill)
+    }
+
+    // Specular Glass Mirror Glaze over the Plinth Plane
+    drawPath(
+        path = plinthPath,
+        brush = Brush.linearGradient(
+            colors = listOf(
+                BrassGoldSoft.copy(alpha = 0.18f),
+                EspressoObsidian.copy(alpha = 0.42f),
+                LuminousEmerald.copy(alpha = 0.08f)
+            ),
+            start = plinthCorners[3],
+            end = plinthCorners[1]
+        )
+    )
+    drawPath(plinthPath, BrassGold.copy(alpha = 0.45f), style = Stroke(width = 1.6f))
+
+    // 2. Plinth Skirt Depth & Courtyard Lawns
     addBoxPolys(
-        Box3D(0f, -0.35f, 0f, 8.8f, 0.35f, 6.8f, RoastedBark, WalnutNight, EspressoObsidian),
+        Box3D(0f, -0.32f, 0f, 8.8f, 0.30f, 6.8f, Color.Transparent, WalnutNight, EspressoObsidian),
         strokeColor = EspressoBorder
     )
-
-    // 2. Courtyard Lawns & Dividing Road Spine
     addBoxPolys(
-        Box3D(2.2f, 0f, -0.2f, 3.2f, 0.05f, 4.4f, LuminousEmerald.copy(alpha = 0.28f), WalnutNight, WalnutNight)
+        Box3D(2.2f, 0.01f, -0.2f, 3.2f, 0.04f, 4.4f, LuminousEmerald.copy(alpha = 0.24f), WalnutNight, WalnutNight)
     )
     addBoxPolys(
-        Box3D(-2.3f, 0f, -1.1f, 3.0f, 0.05f, 3.6f, LuminousEmerald.copy(alpha = 0.24f), WalnutNight, WalnutNight)
+        Box3D(-2.3f, 0.01f, -1.1f, 3.0f, 0.04f, 3.6f, LuminousEmerald.copy(alpha = 0.20f), WalnutNight, WalnutNight)
     )
 
-    // 3. Architectural Campus Buildings (Real 3D Silhouettes)
-    val warmCreamSide = SandstoneMuted.copy(alpha = 0.82f)
-    val warmCreamFront = IvoryCream.copy(alpha = 0.90f)
-
-    // Main Gates Twin Arch Pillars
-    addBoxPolys(Box3D(-3.8f, 0f, 2.7f, 0.28f, 0.85f, 0.28f, BrassGold, warmCreamFront, warmCreamSide))
-    addBoxPolys(Box3D(-3.0f, 0f, 2.7f, 0.28f, 0.85f, 0.28f, BrassGold, warmCreamFront, warmCreamSide))
-    addBoxPolys(Box3D(-3.4f, 0.85f, 2.7f, 1.25f, 0.16f, 0.30f, BrassGoldSoft, BrassGold, RoastedWalnut))
-
-    // Old Academic & Admin Complex (West Terracotta)
-    addBoxPolys(Box3D(-3.1f, 0f, -2.0f, 1.7f, 0.62f, 1.15f, IvoryCream, warmCreamFront, warmCreamSide))
-    addBoxPolys(Box3D(-3.1f, 0.62f, -2.0f, 1.3f, 0.42f, 0.85f, CampusCrimson, CampusCrimson.copy(alpha = 0.82f), CampusCrimson.copy(alpha = 0.68f)))
-
-    // Electronics & CS Spiderfy Labs
-    addBoxPolys(Box3D(-1.4f, 0f, -0.3f, 1.15f, 0.56f, 0.95f, CobaltBeacon.copy(alpha = 0.85f), warmCreamFront, CobaltBeacon.copy(alpha = 0.55f)))
-
-    // Points Stop Canopy
-    addBoxPolys(Box3D(-0.8f, 0f, 1.9f, 1.1f, 0.09f, 0.58f, WalnutNight, EspressoObsidian, EspressoObsidian))
-    addBoxPolys(Box3D(-0.8f, 0.45f, 1.9f, 1.15f, 0.09f, 0.62f, BrassGold, BrassGoldSoft, RoastedWalnut))
-
-    // Central Library Rotunda (stepped 3D tiers)
-    addBoxPolys(Box3D(1.3f, 0f, -0.6f, 1.35f, 0.55f, 1.35f, IvoryCream, warmCreamFront, warmCreamSide))
-    addBoxPolys(Box3D(1.3f, 0.55f, -0.6f, 1.05f, 0.42f, 1.05f, CobaltBeacon, CobaltBeacon.copy(alpha = 0.78f), CobaltBeacon.copy(alpha = 0.62f)))
-    addBoxPolys(Box3D(1.3f, 0.97f, -0.6f, 1.12f, 0.08f, 1.12f, BrassGold, BrassGoldSoft, RoastedWalnut))
-
-    // New Academic & Smart Classrooms Complex
-    addBoxPolys(Box3D(3.1f, 0f, -2.1f, 1.85f, 0.88f, 1.1f, BrassGoldSoft, IvoryCream, CobaltBeacon.copy(alpha = 0.48f)))
-
-    // Campus Mosque (White Sanctuary + Stepped Dome + Minarets)
-    addBoxPolys(Box3D(3.2f, 0f, 1.1f, 1.25f, 0.55f, 1.25f, PureWhite, IvoryCream, SandstoneMuted))
-    addBoxPolys(Box3D(3.2f, 0.55f, 1.1f, 0.75f, 0.38f, 0.75f, PureWhite, BrassGoldSoft, IvoryCream))
-    addBoxPolys(Box3D(3.2f, 0.93f, 1.1f, 0.38f, 0.25f, 0.38f, BrassGold, BrassGoldSoft, BrassGold))
-    addBoxPolys(Box3D(2.65f, 0f, 0.55f, 0.16f, 1.22f, 0.16f, BrassGold, PureWhite, SandstoneMuted))
-    addBoxPolys(Box3D(3.75f, 0f, 0.55f, 0.16f, 1.22f, 0.16f, BrassGold, PureWhite, SandstoneMuted))
-
-    // University Cafeteria
-    addBoxPolys(Box3D(1.2f, 0f, 2.2f, 1.2f, 0.45f, 0.88f, BrassGold, warmCreamFront, warmCreamSide))
+    // 3. Upright 3D Campus Buildings
+    buildingBoxes.forEach { addBoxPolys(it) }
 
     // Painter's Algorithm Sort (back-to-front)
     polys.sortByDescending { it.depth }
     polys.forEach { poly ->
-        val path = Path().apply {
-            moveTo(poly.points[0].x, poly.points[0].y)
-            for (i in 1 until poly.points.size) {
-                lineTo(poly.points[i].x, poly.points[i].y)
+        if (poly.fill != Color.Transparent) {
+            val path = Path().apply {
+                moveTo(poly.points[0].x, poly.points[0].y)
+                for (i in 1 until poly.points.size) {
+                    lineTo(poly.points[i].x, poly.points[i].y)
+                }
+                close()
             }
-            close()
-        }
-        drawPath(path, poly.fill)
-        poly.stroke?.let { s ->
-            drawPath(path, s, style = Stroke(width = 1.2f))
+            drawPath(path, poly.fill)
+            poly.stroke?.let { s ->
+                drawPath(path, s, style = Stroke(width = 1.2f))
+            }
         }
     }
 

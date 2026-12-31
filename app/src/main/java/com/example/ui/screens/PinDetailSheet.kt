@@ -53,6 +53,10 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.draw.clip
 import com.example.data.model.Building
 import com.example.data.model.CampusPin
 import com.example.data.model.FloorLevel
@@ -64,6 +68,7 @@ import com.example.ui.theme.CampusCrimsonTint
 import com.example.ui.theme.CampusEmeraldBorder
 import com.example.ui.theme.CampusEmeraldDark
 import com.example.ui.theme.CampusEmeraldTint
+import com.example.ui.theme.CampusGradients
 import com.example.ui.theme.DisplayFontFamily
 import com.example.ui.theme.HazelnutBorder
 import com.example.ui.theme.InkBlack
@@ -80,6 +85,8 @@ import com.example.ui.theme.RoastedWalnut
 import com.example.ui.theme.SlateGray
 import com.example.ui.theme.TonalMist
 import com.example.ui.theme.nuttyButtonElevation
+import com.example.ui.theme.planarGlassSheen
+import com.example.ui.theme.warmShadow
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -216,10 +223,14 @@ fun PinDetailSheet(
             )
 
             Spacer(modifier = Modifier.height(14.dp))
-            Card(
-                colors = CardDefaults.cardColors(containerColor = CampusEmeraldTint),
-                shape = RoundedCornerShape(20.dp),
-                border = BorderStroke(1.dp, CampusEmeraldBorder)
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .warmShadow(4.dp, RoundedCornerShape(20.dp))
+                    .clip(RoundedCornerShape(20.dp))
+                    .background(CampusGradients.emeraldSilkCard)
+                    .planarGlassSheen(highlightColor = PureWhite, intensity = 0.36f)
+                    .border(1.dp, CampusEmeraldBorder, RoundedCornerShape(20.dp))
             ) {
                 Column(
                     modifier = Modifier
@@ -389,12 +400,14 @@ fun PinDetailSheet(
                 modifier = Modifier.padding(top = 4.dp, bottom = 14.dp)
             )
 
-            Card(
-                colors = CardDefaults.cardColors(containerColor = PureSurface),
-                shape = RoundedCornerShape(20.dp),
-                border = BorderStroke(1.dp, HazelnutBorder),
-                elevation = CardDefaults.cardElevation(defaultElevation = 3.dp),
-                modifier = Modifier.fillMaxWidth()
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .warmShadow(4.dp, RoundedCornerShape(20.dp))
+                    .clip(RoundedCornerShape(20.dp))
+                    .background(CampusGradients.cardSilkLight)
+                    .planarGlassSheen(highlightColor = PureWhite, intensity = 0.36f)
+                    .border(1.dp, HazelnutBorder, RoundedCornerShape(20.dp))
             ) {
                 Column(modifier = Modifier.padding(14.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -427,59 +440,74 @@ fun PinDetailSheet(
             Spacer(modifier = Modifier.height(18.dp))
 
             if ((pin.id == "campus_transport_office" || pin.id == "campus_transport") && onOpenBusTimings != null) {
-                Button(
-                    onClick = {
-                        onDismiss()
-                        onOpenBusTimings()
-                    },
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = CampusEmeraldTint,
-                        contentColor = CampusEmeraldDark
-                    ),
-                    elevation = nuttyButtonElevation(),
-                    shape = RoundedCornerShape(50),
+                Box(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(48.dp)
-                        .testTag("sheet_open_bus_timings_button")
+                        .warmShadow(4.dp, RoundedCornerShape(50))
+                        .clip(RoundedCornerShape(50))
+                        .background(CampusGradients.emeraldSilkCard)
+                        .planarGlassSheen(highlightColor = PureWhite, intensity = 0.35f)
+                        .border(1.dp, CampusEmeraldBorder, RoundedCornerShape(50))
+                        .clickable {
+                            onDismiss()
+                            onOpenBusTimings()
+                        }
+                        .testTag("sheet_open_bus_timings_button"),
+                    contentAlignment = Alignment.Center
                 ) {
-                    Icon(Icons.Default.DirectionsBus, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = "View Bus & Coaster Timings (7 Routes)",
-                        fontFamily = BodyFontFamily,
-                        fontSize = 13.5.sp,
-                        fontWeight = FontWeight.SemiBold
-                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            Icons.Default.DirectionsBus,
+                            contentDescription = null,
+                            tint = CampusEmeraldDark,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = "View Bus & Coaster Timings (7 Routes)",
+                            fontFamily = BodyFontFamily,
+                            fontSize = 13.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = CampusEmeraldDark
+                        )
+                    }
                 }
                 Spacer(modifier = Modifier.height(10.dp))
             }
 
-            Button(
-                onClick = {
-                    onDismiss()
-                    onNavigateOutdoor(pin)
-                },
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = PixelBlue,
-                    contentColor = PureWhite
-                ),
-                elevation = nuttyButtonElevation(),
-                shape = RoundedCornerShape(50),
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(bottom = 24.dp)
                     .height(48.dp)
-                    .testTag("action_outdoor_compass")
+                    .warmShadow(6.dp, RoundedCornerShape(50))
+                    .clip(RoundedCornerShape(50))
+                    .background(CampusGradients.cobaltAction)
+                    .planarGlassSheen(highlightColor = PureWhite, intensity = 0.28f)
+                    .clickable {
+                        onDismiss()
+                        onNavigateOutdoor(pin)
+                    }
+                    .testTag("action_outdoor_compass"),
+                contentAlignment = Alignment.Center
             ) {
-                Icon(Icons.Default.LocationOn, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(modifier = Modifier.width(6.dp))
-                Text(
-                    text = "Directions on Campus Map",
-                    fontFamily = BodyFontFamily,
-                    fontSize = 13.5.sp,
-                    fontWeight = FontWeight.SemiBold
-                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        Icons.Default.LocationOn,
+                        contentDescription = null,
+                        tint = PureWhite,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = "Directions on Campus Map",
+                        fontFamily = BodyFontFamily,
+                        fontSize = 13.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = PureWhite
+                    )
+                }
             }
         }
     }

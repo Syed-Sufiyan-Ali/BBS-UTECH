@@ -82,10 +82,18 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.graphics.Color
 import com.example.R
 import com.example.data.model.AcademicResource
 import com.example.data.model.CampusPin
 import com.example.ui.MainViewModel
+import com.example.ui.components.PlanarMirrorReflection
 import com.example.ui.components.TactileSearchBar
 import com.example.ui.navigation.AppScreen
 import com.example.ui.theme.BodyFontFamily
@@ -96,6 +104,7 @@ import com.example.ui.theme.CampusCrimsonTint
 import com.example.ui.theme.CampusEmeraldBorder
 import com.example.ui.theme.CampusEmeraldDark
 import com.example.ui.theme.CampusEmeraldTint
+import com.example.ui.theme.CampusGradients
 import com.example.ui.theme.DisplayFontFamily
 import com.example.ui.theme.EspressoBorder
 import com.example.ui.theme.EspressoObsidian
@@ -110,12 +119,14 @@ import com.example.ui.theme.PixelBlueContainer
 import com.example.ui.theme.PixelBlueTint
 import com.example.ui.theme.PorcelainCanvas
 import com.example.ui.theme.PureSurface
+import com.example.ui.theme.PureWhite
 import com.example.ui.theme.RoastedBark
 import com.example.ui.theme.RoastedWalnut
 import com.example.ui.theme.SandstoneMuted
 import com.example.ui.theme.SlateGray
 import com.example.ui.theme.WalnutNight
 import com.example.ui.theme.nuttyButtonElevation
+import com.example.ui.theme.planarGlassSheen
 import com.example.ui.theme.warmShadow
 import kotlinx.coroutines.delay
 
@@ -149,33 +160,45 @@ fun HomeScreen(
         sectionsVisible = true
     }
 
+    val heroShimmer by rememberInfiniteTransition(label = "home_planar").animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 5400, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "home_sweep"
+    )
+
     LazyColumn(
         modifier = modifier
             .fillMaxSize()
-            .background(PorcelainCanvas),
+            .background(CampusGradients.silkCanvas),
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
         verticalArrangement = Arrangement.spacedBy(18.dp)
     ) {
         // =====================================================================
-        // 1. ARCHITECTURAL ROASTED-ESPRESSO HERO STAGE + LIVE RADAR CANVAS
+        // 1. ARCHITECTURAL ROASTED-ESPRESSO HERO STAGE + PLANAR GLASS REFLECTION
         // =====================================================================
         item {
             AnimatedVisibility(
                 visible = heroVisible,
                 enter = fadeIn(tween(420)) + slideInVertically(tween(420, easing = FastOutSlowInEasing)) { it / 12 }
             ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .warmShadow(14.dp, RoundedCornerShape(30.dp))
-                        .clip(RoundedCornerShape(30.dp))
-                        .background(
-                            Brush.linearGradient(
-                                colors = listOf(EspressoObsidian, RoastedBark, WalnutNight)
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .warmShadow(14.dp, RoundedCornerShape(30.dp))
+                            .clip(RoundedCornerShape(30.dp))
+                            .background(CampusGradients.espressoHero)
+                            .planarGlassSheen(
+                                highlightColor = BrassGoldSoft,
+                                intensity = 0.14f,
+                                sweepProgress = heroShimmer
                             )
-                        )
-                        .border(1.dp, EspressoBorder, RoundedCornerShape(30.dp))
-                ) {
+                            .border(1.dp, EspressoBorder, RoundedCornerShape(30.dp))
+                    ) {
                     // Ambient Golden-Brass & Emerald Radial Glows
                     Canvas(modifier = Modifier.matchParentSize()) {
                         drawCircle(
@@ -267,12 +290,20 @@ fun HomeScreen(
 
                         if (appSettings.showAnnouncement && appSettings.announcementBanner.isNotBlank()) {
                             Spacer(modifier = Modifier.height(12.dp))
-                            Surface(
-                                color = BrassGold.copy(alpha = 0.14f),
-                                shape = RoundedCornerShape(16.dp),
-                                border = BorderStroke(1.dp, BrassGold.copy(alpha = 0.45f)),
+                            Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
+                                    .clip(RoundedCornerShape(16.dp))
+                                    .background(
+                                        Brush.linearGradient(
+                                            colors = listOf(
+                                                BrassGold.copy(alpha = 0.22f),
+                                                WalnutNight.copy(alpha = 0.85f)
+                                            )
+                                        )
+                                    )
+                                    .planarGlassSheen(highlightColor = BrassGoldSoft, intensity = 0.15f)
+                                    .border(1.dp, BrassGold.copy(alpha = 0.48f), RoundedCornerShape(16.dp))
                                     .testTag("home_announcement_banner")
                             ) {
                                 Row(
@@ -359,15 +390,7 @@ fun HomeScreen(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            Button(
-                                onClick = { viewModel.navigateToScreen(AppScreen.OUTDOOR_MAP) },
-                                interactionSource = launchInteraction,
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = BrassGold,
-                                    contentColor = EspressoObsidian
-                                ),
-                                elevation = nuttyButtonElevation(),
-                                shape = RoundedCornerShape(50),
+                            Box(
                                 modifier = Modifier
                                     .weight(1.1f)
                                     .height(48.dp)
@@ -375,45 +398,65 @@ fun HomeScreen(
                                         scaleX = launchScale
                                         scaleY = launchScale
                                     }
-                                    .testTag("hero_launch_map_button")
+                                    .warmShadow(6.dp, RoundedCornerShape(50))
+                                    .clip(RoundedCornerShape(50))
+                                    .background(CampusGradients.brassMetallic)
+                                    .planarGlassSheen(highlightColor = PureWhite, intensity = 0.30f)
+                                    .border(1.dp, BrassGoldSoft.copy(alpha = 0.7f), RoundedCornerShape(50))
+                                    .clickable(
+                                        interactionSource = launchInteraction,
+                                        indication = null,
+                                        onClick = { viewModel.navigateToScreen(AppScreen.OUTDOOR_MAP) }
+                                    )
+                                    .testTag("hero_launch_map_button"),
+                                contentAlignment = Alignment.Center
                             ) {
-                                Icon(Icons.Default.NearMe, contentDescription = null, modifier = Modifier.size(16.dp))
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(
-                                    text = "Campus Map",
-                                    fontFamily = DisplayFontFamily,
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.ExtraBold
-                                )
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(
+                                        Icons.Default.NearMe,
+                                        contentDescription = null,
+                                        tint = EspressoObsidian,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        text = "Campus Map",
+                                        fontFamily = DisplayFontFamily,
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        color = EspressoObsidian
+                                    )
+                                }
                             }
 
-                            OutlinedButton(
-                                onClick = { viewModel.openBusTimings() },
-                                shape = RoundedCornerShape(50),
-                                colors = ButtonDefaults.outlinedButtonColors(
-                                    containerColor = WalnutNight.copy(alpha = 0.8f),
-                                    contentColor = IvoryCream
-                                ),
-                                border = BorderStroke(1.dp, BrassGold.copy(alpha = 0.45f)),
+                            Box(
                                 modifier = Modifier
                                     .weight(0.9f)
                                     .height(48.dp)
-                                    .testTag("hero_bus_timetables_button")
+                                    .clip(RoundedCornerShape(50))
+                                    .background(CampusGradients.walnutNightStage)
+                                    .planarGlassSheen(highlightColor = BrassGoldSoft, intensity = 0.14f)
+                                    .border(1.dp, BrassGold.copy(alpha = 0.45f), RoundedCornerShape(50))
+                                    .clickable { viewModel.openBusTimings() }
+                                    .testTag("hero_bus_timetables_button"),
+                                contentAlignment = Alignment.Center
                             ) {
-                                Icon(
-                                    Icons.Default.DirectionsBus,
-                                    contentDescription = null,
-                                    tint = BrassGold,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(
-                                    text = "Buses (${busRoutes.size})",
-                                    fontFamily = DisplayFontFamily,
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = IvoryCream
-                                )
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(
+                                        Icons.Default.DirectionsBus,
+                                        contentDescription = null,
+                                        tint = BrassGold,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        text = "Buses (${busRoutes.size})",
+                                        fontFamily = DisplayFontFamily,
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = IvoryCream
+                                    )
+                                }
                             }
                         }
 
@@ -526,6 +569,12 @@ fun HomeScreen(
                             busCount = busRoutes.size
                         )
                     }
+                    }
+                    PlanarMirrorReflection(
+                        reflectionColor = RoastedWalnut,
+                        height = 14.dp,
+                        intensity = 0.16f
+                    )
                 }
             }
         }
@@ -575,13 +624,14 @@ fun HomeScreen(
                     visible = quickStripVisible,
                     enter = fadeIn(tween(460, delayMillis = 60))
                 ) {
-                    Surface(
-                        color = CampusEmeraldTint,
-                        shape = RoundedCornerShape(22.dp),
-                        border = BorderStroke(1.dp, CampusEmeraldBorder),
+                    Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .warmShadow(4.dp, RoundedCornerShape(22.dp))
+                            .warmShadow(5.dp, RoundedCornerShape(22.dp))
+                            .clip(RoundedCornerShape(22.dp))
+                            .background(CampusGradients.emeraldSilkCard)
+                            .planarGlassSheen(highlightColor = PureWhite, intensity = 0.36f)
+                            .border(1.dp, CampusEmeraldBorder, RoundedCornerShape(22.dp))
                             .clickable {
                                 if (next.locationPinId.isNotBlank()) {
                                     viewModel.locatePinById(next.locationPinId)
@@ -634,14 +684,16 @@ fun HomeScreen(
                                 }
                             }
                             Spacer(modifier = Modifier.width(8.dp))
-                            Surface(
-                                color = CampusEmeraldDark,
-                                shape = RoundedCornerShape(50)
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(50))
+                                    .background(CampusGradients.emeraldLuminous)
+                                    .planarGlassSheen(highlightColor = PureWhite, intensity = 0.25f)
                             ) {
                                 Icon(
                                     imageVector = Icons.AutoMirrored.Filled.ArrowForward,
                                     contentDescription = "Locate Class",
-                                    tint = PureSurface,
+                                    tint = PureWhite,
                                     modifier = Modifier
                                         .padding(8.dp)
                                         .size(15.dp)
@@ -834,24 +886,25 @@ fun HomeScreen(
                         contentPadding = PaddingValues(horizontal = 1.dp)
                     ) {
                         items(resources, key = { it.id }) { res ->
-                            Surface(
-                                color = PureSurface,
-                                shape = RoundedCornerShape(22.dp),
-                                border = BorderStroke(1.dp, HazelnutBorder),
+                            Box(
                                 modifier = Modifier
                                     .width(245.dp)
-                                    .warmShadow(4.dp, RoundedCornerShape(22.dp))
+                                    .warmShadow(5.dp, RoundedCornerShape(22.dp))
                                     .clip(RoundedCornerShape(22.dp))
+                                    .background(CampusGradients.cardSilkLight)
+                                    .planarGlassSheen(highlightColor = PureWhite, intensity = 0.36f)
+                                    .border(1.dp, HazelnutBorder, RoundedCornerShape(22.dp))
                                     .clickable { selectedResource = res }
                             ) {
                                 Column(
                                     modifier = Modifier.padding(16.dp),
                                     verticalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
-                                    Surface(
-                                        color = com.example.ui.theme.ToastedCreamTint,
-                                        shape = RoundedCornerShape(50),
-                                        border = BorderStroke(1.dp, HazelnutBorder)
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(50))
+                                            .background(CampusGradients.toastedCreamSilk)
+                                            .border(1.dp, HazelnutBorder, RoundedCornerShape(50))
                                     ) {
                                         Text(
                                             text = res.category.uppercase(),
