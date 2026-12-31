@@ -1,8 +1,10 @@
 package com.example.ui.screens
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
@@ -16,6 +18,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -36,13 +39,17 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.DirectionsBus
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Refresh
@@ -50,8 +57,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
@@ -65,11 +70,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
@@ -81,10 +91,14 @@ import com.example.ui.MainViewModel
 import com.example.ui.ai.AiChatUiState
 import com.example.ui.ai.CampusAiViewModel
 import com.example.ui.ai.CampusChatMessage
+import com.example.ui.components.RichCampusReplyText
 import com.example.ui.theme.BodyFontFamily
 import com.example.ui.theme.BrassGold
+import com.example.ui.theme.BrassGoldSoft
 import com.example.ui.theme.CampusCrimson
 import com.example.ui.theme.CampusCrimsonTint
+import com.example.ui.theme.CampusEmeraldDark
+import com.example.ui.theme.CampusEmeraldTint
 import com.example.ui.theme.DisplayFontFamily
 import com.example.ui.theme.EspressoBorder
 import com.example.ui.theme.EspressoObsidian
@@ -93,6 +107,7 @@ import com.example.ui.theme.InkBlack
 import com.example.ui.theme.IvoryCream
 import com.example.ui.theme.LuminousEmerald
 import com.example.ui.theme.MonoFontFamily
+import com.example.ui.theme.MutedGray
 import com.example.ui.theme.PixelBlue
 import com.example.ui.theme.PixelBlueTint
 import com.example.ui.theme.PorcelainCanvas
@@ -103,8 +118,19 @@ import com.example.ui.theme.RoastedWalnut
 import com.example.ui.theme.SandstoneMuted
 import com.example.ui.theme.SlateGray
 import com.example.ui.theme.ToastedCreamTint
+import com.example.ui.theme.TonalMist
 import com.example.ui.theme.WalnutNight
 import com.example.ui.theme.warmShadow
+import kotlinx.coroutines.delay
+
+private val QUICK_TOPIC_PROMPTS = listOf(
+    "Admissions" to "What documents and steps are required for new admissions at BBSUTSD?",
+    "CGPA Rules" to "Explain the grading scale, GPA, and 75% attendance rule at BBSUTSD.",
+    "CMS Portal" to "How do students log in to the BBSUTSD CMS / LMS portal?",
+    "Bus Fleet" to "List all BBSUTSD morning bus & coaster routes and departure timings.",
+    "Labs & Lib" to "Where are Electronics Lab, Computer Lab 1, and Central Library?",
+    "Scholarships" to "What scholarships are available and where is the SWO office?"
+)
 
 @Composable
 fun GeminiBotScreen(
@@ -116,6 +142,7 @@ fun GeminiBotScreen(
     val messages by aiViewModel.messages.collectAsState()
     val uiState by aiViewModel.uiState.collectAsState()
     var inputDraft by remember { mutableStateOf("") }
+    var composerFocused by remember { mutableStateOf(false) }
     val listState = rememberLazyListState()
 
     val isBusy = uiState is AiChatUiState.Loading || uiState is AiChatUiState.Streaming
@@ -186,7 +213,7 @@ fun GeminiBotScreen(
                             )
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(
-                                text = "GEMINI • CAMPUS COPILOT",
+                                text = "GEMINI • UNIVERSITY COPILOT",
                                 fontFamily = MonoFontFamily,
                                 fontSize = 10.sp,
                                 fontWeight = FontWeight.Bold,
@@ -194,7 +221,7 @@ fun GeminiBotScreen(
                             )
                         }
                         Text(
-                            text = "BBSUTSD Smart Guide",
+                            text = "BBSUTSD Smart Assistant",
                             fontFamily = DisplayFontFamily,
                             fontSize = 17.sp,
                             fontWeight = FontWeight.ExtraBold,
@@ -278,88 +305,159 @@ fun GeminiBotScreen(
         }
 
         // =====================================================================
-        // 3. COMPOSER BAR
+        // 3. FLOATING QUICK-TOPIC RIBBON + TACTILE CAPSULE COMPOSER
         // =====================================================================
-        Surface(
-            color = PureSurface,
-            border = BorderStroke(1.dp, HazelnutBorder),
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .warmShadow(8.dp)
+                .background(PorcelainCanvas)
+                .padding(top = 6.dp, bottom = 10.dp)
         ) {
+            // One-tap University Topic Chips right above the text box
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    .horizontalScroll(rememberScrollState())
+                    .padding(horizontal = 14.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                OutlinedTextField(
-                    value = inputDraft,
-                    onValueChange = { inputDraft = it },
-                    placeholder = {
-                        Text(
-                            text = "Ask about labs, buses, offices...",
-                            fontFamily = BodyFontFamily,
-                            fontSize = 13.sp,
-                            color = SlateGray,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    },
-                    maxLines = 3,
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
-                    keyboardActions = KeyboardActions(onSend = { submitMessage() }),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedContainerColor = PorcelainCanvas,
-                        unfocusedContainerColor = PorcelainCanvas,
-                        focusedBorderColor = RoastedWalnut,
-                        unfocusedBorderColor = HazelnutBorder,
-                        focusedTextColor = InkBlack,
-                        unfocusedTextColor = InkBlack,
-                        cursorColor = RoastedWalnut
-                    ),
-                    shape = RoundedCornerShape(24.dp),
-                    modifier = Modifier
-                        .weight(1f)
-                        .testTag("gemini_input_field")
-                )
-
-                val sendInteraction = remember { MutableInteractionSource() }
-                val sendPressed by sendInteraction.collectIsPressedAsState()
-                val sendScale by animateFloatAsState(
-                    targetValue = if (sendPressed) 0.92f else 1f,
-                    animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy),
-                    label = "gemini_send_scale"
-                )
-                val canSend = inputDraft.trim().isNotEmpty() && !isBusy
-
-                Surface(
-                    color = if (canSend) BrassGold else ToastedCreamTint,
-                    shape = CircleShape,
-                    border = BorderStroke(1.dp, if (canSend) BrassGold else HazelnutBorder),
-                    modifier = Modifier
-                        .size(48.dp)
-                        .graphicsLayer {
-                            scaleX = sendScale
-                            scaleY = sendScale
+                QUICK_TOPIC_PROMPTS.forEach { (label, fullPrompt) ->
+                    Surface(
+                        color = PureSurface,
+                        shape = RoundedCornerShape(50),
+                        border = BorderStroke(1.dp, HazelnutBorder),
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .clip(RoundedCornerShape(50))
+                            .clickable(enabled = !isBusy) {
+                                aiViewModel.sendMessage(fullPrompt)
+                            }
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.AutoAwesome,
+                                contentDescription = null,
+                                tint = RoastedWalnut,
+                                modifier = Modifier.size(12.dp)
+                            )
+                            Spacer(modifier = Modifier.width(5.dp))
+                            Text(
+                                text = label,
+                                fontFamily = MonoFontFamily,
+                                fontSize = 10.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = InkBlack
+                            )
                         }
-                        .clip(CircleShape)
-                        .clickable(
-                            enabled = canSend,
-                            interactionSource = sendInteraction,
-                            indication = null,
-                            onClick = submitMessage
-                        )
-                        .testTag("gemini_send_button")
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(6.dp))
+
+            val composerBorderColor by animateColorAsState(
+                targetValue = if (composerFocused) RoastedWalnut else HazelnutBorder,
+                animationSpec = tween(200),
+                label = "composer_border"
+            )
+            val composerBorderWidth by animateDpAsState(
+                targetValue = if (composerFocused) 1.7.dp else 1.dp,
+                animationSpec = tween(200),
+                label = "composer_border_w"
+            )
+
+            Surface(
+                color = PureSurface,
+                shape = RoundedCornerShape(28.dp),
+                border = BorderStroke(composerBorderWidth, composerBorderColor),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp)
+                    .warmShadow(if (composerFocused) 10.dp else 5.dp, RoundedCornerShape(28.dp))
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 16.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+                    verticalAlignment = Alignment.Bottom,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.Send,
-                            contentDescription = "Send prompt to Gemini",
-                            tint = if (canSend) EspressoObsidian else SlateGray.copy(alpha = 0.55f),
-                            modifier = Modifier.size(20.dp)
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = 38.dp)
+                            .padding(vertical = 8.dp),
+                        contentAlignment = Alignment.CenterStart
+                    ) {
+                        if (inputDraft.isEmpty()) {
+                            Text(
+                                text = "Ask about courses, CGPA, admissions, buses...",
+                                fontFamily = BodyFontFamily,
+                                fontSize = 13.sp,
+                                color = MutedGray,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        BasicTextField(
+                            value = inputDraft,
+                            onValueChange = { inputDraft = it },
+                            maxLines = 4,
+                            textStyle = TextStyle(
+                                fontFamily = BodyFontFamily,
+                                fontSize = 13.5.sp,
+                                lineHeight = 19.sp,
+                                color = InkBlack
+                            ),
+                            cursorBrush = SolidColor(RoastedWalnut),
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                            keyboardActions = KeyboardActions(onSend = { submitMessage() }),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .onFocusChanged { composerFocused = it.isFocused }
+                                .testTag("gemini_input_field")
                         )
+                    }
+
+                    val sendInteraction = remember { MutableInteractionSource() }
+                    val sendPressed by sendInteraction.collectIsPressedAsState()
+                    val sendScale by animateFloatAsState(
+                        targetValue = if (sendPressed) 0.90f else 1f,
+                        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy),
+                        label = "gemini_send_scale"
+                    )
+                    val canSend = inputDraft.trim().isNotEmpty() && !isBusy
+
+                    Surface(
+                        color = if (canSend) EspressoObsidian else TonalMist,
+                        shape = CircleShape,
+                        border = BorderStroke(1.dp, if (canSend) EspressoObsidian else HazelnutBorder),
+                        modifier = Modifier
+                            .size(48.dp)
+                            .graphicsLayer {
+                                scaleX = sendScale
+                                scaleY = sendScale
+                            }
+                            .clip(CircleShape)
+                            .clickable(
+                                enabled = canSend,
+                                interactionSource = sendInteraction,
+                                indication = null,
+                                onClick = submitMessage
+                            )
+                            .testTag("gemini_send_button")
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.Send,
+                                contentDescription = "Send prompt to Gemini",
+                                tint = if (canSend) BrassGold else SlateGray.copy(alpha = 0.5f),
+                                modifier = Modifier.size(19.dp)
+                            )
+                        }
                     }
                 }
             }
@@ -372,27 +470,33 @@ private fun GeminiWelcomeStarterCard(
     onPromptSelected: (String) -> Unit
 ) {
     val starterPrompts = listOf(
-        "Electronics & Computer Lab kahan hai?",
+        "What is the CGPA & 75% attendance rule at BBSUTSD?",
+        "How do freshmen get ID card, library & CMS portal access?",
         "Bus 03 Sukkur timing & stops batao",
-        "Guide me from Main Gate to Central Library",
-        "Who built this BBSUTSD campus app?"
+        "Electronics & Computer Lab kahan hai?"
     )
 
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Surface(
-            color = PureSurface,
-            shape = RoundedCornerShape(24.dp),
-            border = BorderStroke(1.dp, HazelnutBorder),
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .warmShadow(6.dp, RoundedCornerShape(24.dp))
+                .clip(RoundedCornerShape(24.dp))
+                .background(
+                    Brush.linearGradient(
+                        colors = listOf(EspressoObsidian, RoastedBark)
+                    )
+                )
+                .border(1.dp, EspressoBorder, RoundedCornerShape(24.dp))
+                .padding(18.dp)
         ) {
-            Column(modifier = Modifier.padding(18.dp)) {
+            Column {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Surface(
-                        color = WalnutNight,
+                        color = BrassGold.copy(alpha = 0.16f),
                         shape = CircleShape,
-                        modifier = Modifier.size(36.dp)
+                        border = BorderStroke(1.dp, BrassGold.copy(alpha = 0.45f)),
+                        modifier = Modifier.size(38.dp)
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             Icon(
@@ -403,41 +507,41 @@ private fun GeminiWelcomeStarterCard(
                             )
                         }
                     }
-                    Spacer(modifier = Modifier.width(10.dp))
+                    Spacer(modifier = Modifier.width(12.dp))
                     Column {
                         Text(
                             text = "Assalam-o-Alaikum!",
                             fontFamily = DisplayFontFamily,
-                            fontSize = 16.sp,
+                            fontSize = 17.sp,
                             fontWeight = FontWeight.ExtraBold,
-                            color = InkBlack
+                            color = IvoryCream
                         )
                         Text(
-                            text = "Powered by Firebase AI Logic • Gemini",
+                            text = "Full University Knowledge • English & Roman Urdu",
                             fontFamily = MonoFontFamily,
-                            fontSize = 10.sp,
-                            color = RoastedWalnut
+                            fontSize = 9.5.sp,
+                            color = BrassGoldSoft
                         )
                     }
                 }
                 Spacer(modifier = Modifier.height(10.dp))
                 Text(
-                    text = "Ask me anything about BBSUTSD Khairpur Mirs—building directions, labs, offices, Main Gate distances, or any of the 7 official city bus & coaster timetables (in English or Roman Urdu).",
+                    text = "Ask anything about BBSUTSD Khairpur Mirs — admissions, exams, CGPA rules, scholarships, CMS portal, faculty offices, classes, study guidance, campus directions, or bus routes.",
                     fontFamily = BodyFontFamily,
-                    fontSize = 13.sp,
+                    fontSize = 12.5.sp,
                     lineHeight = 19.sp,
-                    color = SlateGray
+                    color = SandstoneMuted
                 )
             }
         }
 
         Text(
-            text = "TRY ASKING",
+            text = "SUGGESTED QUESTIONS",
             fontFamily = MonoFontFamily,
-            fontSize = 10.5.sp,
+            fontSize = 10.sp,
             fontWeight = FontWeight.Bold,
             color = RoastedWalnut,
-            modifier = Modifier.padding(start = 4.dp)
+            modifier = Modifier.padding(start = 4.dp, top = 4.dp)
         )
 
         starterPrompts.forEachIndexed { idx, prompt ->
@@ -457,12 +561,20 @@ private fun GeminiWelcomeStarterCard(
                     modifier = Modifier.padding(horizontal = 14.dp, vertical = 13.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(
-                        imageVector = Icons.Default.AutoAwesome,
-                        contentDescription = null,
-                        tint = RoastedWalnut,
-                        modifier = Modifier.size(15.dp)
-                    )
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .size(26.dp)
+                            .clip(CircleShape)
+                            .background(ToastedCreamTint)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.AutoAwesome,
+                            contentDescription = null,
+                            tint = RoastedWalnut,
+                            modifier = Modifier.size(13.dp)
+                        )
+                    }
                     Spacer(modifier = Modifier.width(10.dp))
                     Text(
                         text = prompt,
@@ -484,6 +596,16 @@ private fun GeminiChatBubble(
     onLocatePin: (CampusPin) -> Unit,
     onOpenBuses: () -> Unit
 ) {
+    val clipboard = LocalClipboardManager.current
+    var copied by remember(message.id) { mutableStateOf(false) }
+
+    LaunchedEffect(copied) {
+        if (copied) {
+            delay(1800)
+            copied = false
+        }
+    }
+
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = if (message.isUser) Arrangement.End else Arrangement.Start
@@ -491,7 +613,7 @@ private fun GeminiChatBubble(
         if (message.isUser) {
             Surface(
                 color = WalnutNight,
-                shape = RoundedCornerShape(20.dp, 20.dp, 4.dp, 20.dp),
+                shape = RoundedCornerShape(22.dp, 22.dp, 6.dp, 22.dp),
                 border = BorderStroke(1.dp, EspressoBorder),
                 modifier = Modifier.fillMaxWidth(0.84f)
             ) {
@@ -501,43 +623,77 @@ private fun GeminiChatBubble(
                     fontSize = 13.5.sp,
                     lineHeight = 19.sp,
                     color = IvoryCream,
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 11.dp)
+                    modifier = Modifier.padding(horizontal = 15.dp, vertical = 12.dp)
                 )
             }
         } else {
             Surface(
                 color = PureSurface,
-                shape = RoundedCornerShape(20.dp, 20.dp, 20.dp, 4.dp),
+                shape = RoundedCornerShape(22.dp, 22.dp, 22.dp, 6.dp),
                 border = BorderStroke(1.dp, HazelnutBorder),
                 modifier = Modifier
-                    .fillMaxWidth(0.92f)
-                    .warmShadow(4.dp, RoundedCornerShape(20.dp))
+                    .fillMaxWidth(0.94f)
+                    .warmShadow(4.dp, RoundedCornerShape(22.dp))
             ) {
                 Column(modifier = Modifier.padding(14.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            imageVector = Icons.Default.AutoAwesome,
-                            contentDescription = null,
-                            tint = RoastedWalnut,
-                            modifier = Modifier.size(14.dp)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = "GEMINI COPILOT",
-                            fontFamily = MonoFontFamily,
-                            fontSize = 9.5.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = RoastedWalnut
-                        )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                imageVector = Icons.Default.AutoAwesome,
+                                contentDescription = null,
+                                tint = RoastedWalnut,
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = "GEMINI COPILOT",
+                                fontFamily = MonoFontFamily,
+                                fontSize = 9.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = RoastedWalnut
+                            )
+                        }
+
+                        Surface(
+                            color = if (copied) CampusEmeraldTint else TonalMist,
+                            shape = RoundedCornerShape(50),
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .clip(RoundedCornerShape(50))
+                                .clickable {
+                                    clipboard.setText(AnnotatedString(message.text))
+                                    copied = true
+                                }
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    imageVector = if (copied) Icons.Default.Check else Icons.Default.ContentCopy,
+                                    contentDescription = "Copy reply",
+                                    tint = if (copied) CampusEmeraldDark else SlateGray,
+                                    modifier = Modifier.size(12.dp)
+                                )
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text(
+                                    text = if (copied) "Copied" else "Copy",
+                                    fontFamily = MonoFontFamily,
+                                    fontSize = 9.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (copied) CampusEmeraldDark else SlateGray
+                                )
+                            }
+                        }
                     }
+
                     Spacer(modifier = Modifier.height(6.dp))
-                    Text(
-                        text = message.text,
-                        fontFamily = BodyFontFamily,
-                        fontSize = 13.5.sp,
-                        lineHeight = 20.sp,
-                        color = InkBlack
-                    )
+
+                    RichCampusReplyText(rawText = message.text)
 
                     AnimatedVisibility(
                         visible = message.suggestedPins.isNotEmpty() || message.mentionsBuses,
@@ -623,37 +779,57 @@ private fun GeminiChatBubble(
 
 @Composable
 private fun GeminiThinkingBubble() {
-    val pulseTransition = rememberInfiniteTransition(label = "gemini_pulse")
-    val alpha by pulseTransition.animateFloat(
+    val transition = rememberInfiniteTransition(label = "gemini_wave")
+    val bar1 by transition.animateFloat(
+        initialValue = 0.35f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(460), RepeatMode.Reverse),
+        label = "bar1"
+    )
+    val bar2 by transition.animateFloat(
+        initialValue = 1f,
+        targetValue = 0.35f,
+        animationSpec = infiniteRepeatable(tween(460, delayMillis = 120), RepeatMode.Reverse),
+        label = "bar2"
+    )
+    val bar3 by transition.animateFloat(
         initialValue = 0.45f,
         targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(700),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "pulse_alpha"
+        animationSpec = infiniteRepeatable(tween(460, delayMillis = 240), RepeatMode.Reverse),
+        label = "bar3"
     )
+
     Surface(
         color = PureSurface,
-        shape = RoundedCornerShape(18.dp),
+        shape = RoundedCornerShape(20.dp),
         border = BorderStroke(1.dp, HazelnutBorder),
-        modifier = Modifier.graphicsLayer { this.alpha = alpha }
+        modifier = Modifier.warmShadow(3.dp, RoundedCornerShape(20.dp))
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Icon(
-                imageVector = Icons.Default.AutoAwesome,
-                contentDescription = null,
-                tint = RoastedWalnut,
-                modifier = Modifier.size(15.dp)
-            )
-            Spacer(modifier = Modifier.width(8.dp))
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(3.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.height(16.dp)
+            ) {
+                listOf(bar1, bar2, bar3).forEach { factor ->
+                    Box(
+                        modifier = Modifier
+                            .width(3.5.dp)
+                            .height((6 + factor * 10).dp)
+                            .clip(RoundedCornerShape(50))
+                            .background(RoastedWalnut)
+                    )
+                }
+            }
+            Spacer(modifier = Modifier.width(10.dp))
             Text(
-                text = "Gemini is checking BBSUTSD campus guide...",
+                text = "Gemini is thinking...",
                 fontFamily = BodyFontFamily,
                 fontSize = 12.5.sp,
+                fontWeight = FontWeight.Medium,
                 color = SlateGray
             )
         }
@@ -664,9 +840,9 @@ private fun GeminiThinkingBubble() {
 private fun GeminiStreamingBubble(partialText: String) {
     Surface(
         color = PureSurface,
-        shape = RoundedCornerShape(20.dp, 20.dp, 20.dp, 4.dp),
-        border = BorderStroke(1.dp, BrassGold),
-        modifier = Modifier.fillMaxWidth(0.92f)
+        shape = RoundedCornerShape(22.dp, 22.dp, 22.dp, 6.dp),
+        border = BorderStroke(1.2.dp, BrassGold),
+        modifier = Modifier.fillMaxWidth(0.94f)
     ) {
         Column(modifier = Modifier.padding(14.dp)) {
             Text(
@@ -677,13 +853,7 @@ private fun GeminiStreamingBubble(partialText: String) {
                 color = RoastedWalnut
             )
             Spacer(modifier = Modifier.height(6.dp))
-            Text(
-                text = partialText,
-                fontFamily = BodyFontFamily,
-                fontSize = 13.5.sp,
-                lineHeight = 20.sp,
-                color = InkBlack
-            )
+            RichCampusReplyText(rawText = partialText)
         }
     }
 }

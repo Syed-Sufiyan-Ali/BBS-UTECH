@@ -24,13 +24,11 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccessTime
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DirectionsBus
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Schedule
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
@@ -39,8 +37,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
@@ -60,6 +56,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.model.BusPointRoute
 import com.example.ui.MainViewModel
+import com.example.ui.components.TactileSearchBar
 import com.example.ui.theme.BodyFontFamily
 import com.example.ui.theme.CampusEmerald
 import com.example.ui.theme.CampusEmeraldBorder
@@ -89,6 +86,7 @@ fun BusesScreen(
     modifier: Modifier = Modifier
 ) {
     val busRoutes by viewModel.repository.busPointRoutes.collectAsState()
+    val appSettings by viewModel.repository.appSettings.collectAsState()
     val selectedBusPoint by viewModel.selectedBusPointNumber.collectAsState()
     var busSearchQuery by remember { mutableStateOf("") }
 
@@ -131,7 +129,7 @@ fun BusesScreen(
                     color = InkBlack
                 )
                 Text(
-                    text = "BBS-UTECH Official 7-Route Morning Transport Fleet",
+                    text = "BBS-UTECH Official ${busRoutes.size}-Route Morning Transport Fleet",
                     fontFamily = BodyFontFamily,
                     fontSize = 12.sp,
                     color = SlateGray
@@ -176,14 +174,14 @@ fun BusesScreen(
                         }
                         Spacer(modifier = Modifier.height(10.dp))
                         Text(
-                            text = "BBS-UTECH Official 7-Route Bus Fleet",
+                            text = "BBS-UTECH Official ${busRoutes.size}-Route Bus Fleet",
                             fontFamily = DisplayFontFamily,
                             color = InkBlack,
                             fontSize = 18.sp,
                             fontWeight = FontWeight.Bold
                         )
                         Text(
-                            text = "Bus 01–05, Hino (GS-9526) & Coaster (GSF-325) • In-Charge: 0304-3482840",
+                            text = "Active fleet (${busRoutes.size} routes) • In-Charge: ${appSettings.transportHelpline}",
                             fontFamily = BodyFontFamily,
                             color = SlateGray,
                             fontSize = 12.sp,
@@ -215,7 +213,7 @@ fun BusesScreen(
                                     )
                                     Spacer(modifier = Modifier.width(6.dp))
                                     Text(
-                                        text = "In 08:25 AM • Out 03:30 PM",
+                                        text = "In ${appSettings.morningArrivalDefault} • Out ${appSettings.afternoonReturnDefault}",
                                         fontFamily = MonoFontFamily,
                                         color = CampusEmeraldDark,
                                         fontSize = 10.5.sp,
@@ -265,46 +263,15 @@ fun BusesScreen(
                 }
             }
 
-            // City / Stop Search Pill
+            // City / Stop Tactile Search Capsule + Quick City Chips
             item {
-                OutlinedTextField(
-                    value = busSearchQuery,
-                    onValueChange = { busSearchQuery = it },
-                    placeholder = {
-                        Text(
-                            "Search city or stop (Sukkur, Gambat, Hingorja, Thari Mirwah...)",
-                            fontFamily = BodyFontFamily,
-                            fontSize = 12.5.sp,
-                            color = MutedGray,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    },
-                    leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = PixelBlue) },
-                    trailingIcon = {
-                        if (busSearchQuery.isNotEmpty()) {
-                            IconButton(
-                                onClick = { busSearchQuery = "" },
-                                modifier = Modifier.minimumInteractiveComponentSize()
-                            ) {
-                                Icon(Icons.Default.Close, contentDescription = "Clear bus search", tint = SlateGray)
-                            }
-                        }
-                    },
-                    shape = RoundedCornerShape(50),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedContainerColor = PureSurface,
-                        unfocusedContainerColor = PureSurface,
-                        focusedTextColor = InkBlack,
-                        unfocusedTextColor = InkBlack,
-                        focusedBorderColor = PixelBlue,
-                        unfocusedBorderColor = MistOutline,
-                        cursorColor = PixelBlue
-                    ),
-                    singleLine = true,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("bus_city_search_input")
+                TactileSearchBar(
+                    query = busSearchQuery,
+                    onQueryChange = { busSearchQuery = it },
+                    placeholder = "Search city or stop (Sukkur, Gambat, Ranipur...)",
+                    inputTag = "bus_city_search_input",
+                    darkStage = false,
+                    quickSuggestions = listOf("Sukkur", "Gambat", "Ranipur", "Khairpur", "Thari Mirwah", "Rohri", "Hingorja")
                 )
             }
 
@@ -321,7 +288,7 @@ fun BusesScreen(
                         onClick = { viewModel.setSelectedBusPoint(null) },
                         label = {
                             Text(
-                                "All 7 Routes",
+                                "All ${busRoutes.size} Routes",
                                 fontFamily = BodyFontFamily,
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.SemiBold

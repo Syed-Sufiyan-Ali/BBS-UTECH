@@ -2,9 +2,12 @@ package com.example.ui
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.data.model.AppSettings
+import com.example.data.model.BusPointRoute
 import com.example.data.model.CampusPin
 import com.example.data.model.ClassScheduleItem
 import com.example.data.model.PinCategory
+import com.example.data.model.UserRole
 import com.example.data.repository.CampusRepository
 import com.example.location.LocationHelper
 import com.example.ui.navigation.AppScreen
@@ -20,6 +23,9 @@ class MainViewModel(
     val repository: CampusRepository,
     val locationHelper: LocationHelper
 ) : ViewModel() {
+
+    private val _userRole = MutableStateFlow<UserRole?>(null)
+    val userRole: StateFlow<UserRole?> = _userRole.asStateFlow()
 
     private val _currentScreen = MutableStateFlow(AppScreen.HOME)
     val currentScreen: StateFlow<AppScreen> = _currentScreen.asStateFlow()
@@ -119,6 +125,40 @@ class MainViewModel(
 
         todayClasses.find { it.endMinutes >= currentMinutes } ?: todayClasses.firstOrNull()
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
+
+    fun selectRole(role: UserRole) {
+        _userRole.value = role
+        _currentScreen.value = if (role == UserRole.ADMIN) AppScreen.ADMIN else AppScreen.HOME
+    }
+
+    fun switchRole() {
+        _selectedPin.value = null
+        _userRole.value = null
+    }
+
+    fun addClassSchedule(item: ClassScheduleItem) {
+        repository.addClassSchedule(item)
+    }
+
+    fun removeClassSchedule(id: String) {
+        repository.removeClassSchedule(id)
+    }
+
+    fun addBusRoute(route: BusPointRoute) {
+        repository.addBusRoute(route)
+    }
+
+    fun removeBusRoute(pointNumber: Int) {
+        repository.removeBusRoute(pointNumber)
+    }
+
+    fun updateAppSettings(settings: AppSettings) {
+        repository.updateAppSettings(settings)
+    }
+
+    fun resetAdminDataToDefaults() {
+        repository.resetAllToDefaults()
+    }
 
     fun navigateToScreen(screen: AppScreen) {
         _currentScreen.value = screen

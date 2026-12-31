@@ -57,14 +57,17 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.ai.configureAppCheck
+import com.example.data.model.UserRole
 import com.example.data.repository.CampusRepository
 import com.example.location.LocationHelper
 import com.example.ui.MainViewModel
 import com.example.ui.ai.CampusAiViewModel
 import com.example.ui.navigation.AppScreen
+import com.example.ui.screens.AdminScreen
 import com.example.ui.screens.BusesScreen
 import com.example.ui.screens.GeminiBotScreen
 import com.example.ui.screens.HomeScreen
+import com.example.ui.screens.LoginScreen
 import com.example.ui.screens.OutdoorMapScreen
 import com.example.ui.screens.PinDetailSheet
 import com.example.ui.screens.ScheduleScreen
@@ -101,7 +104,7 @@ class MainActivity : ComponentActivity() {
             navigationBarStyle = SystemBarStyle.light(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT)
         )
 
-        repository = CampusRepository()
+        repository = CampusRepository(applicationContext)
         locationHelper = LocationHelper(applicationContext)
         viewModel = MainViewModel(repository, locationHelper)
         aiViewModel = CampusAiViewModel(repository)
@@ -130,16 +133,40 @@ fun BBSUTSDApp(
     viewModel: MainViewModel,
     aiViewModel: CampusAiViewModel
 ) {
+    val userRole by viewModel.userRole.collectAsState()
     val currentScreen by viewModel.currentScreen.collectAsState()
     val selectedPin by viewModel.selectedPin.collectAsState()
     val userLocation by viewModel.locationHelper.currentLocation.collectAsState()
+    val allPins by viewModel.repository.allPins.collectAsState()
+    val allSchedules by viewModel.repository.schedules.collectAsState()
+    val allBuses by viewModel.repository.busPointRoutes.collectAsState()
+    val appSettings by viewModel.repository.appSettings.collectAsState()
     var showAssistantSheet by remember { mutableStateOf(false) }
 
-    BackHandler(enabled = showAssistantSheet || currentScreen != AppScreen.HOME) {
+    if (userRole == null) {
+        LoginScreen(
+            termLabel = appSettings.termLabel,
+            pinCount = allPins.size,
+            classCount = allSchedules.size,
+            busCount = allBuses.size,
+            campusHours = appSettings.campusGateHours,
+            onSelectRole = { role -> viewModel.selectRole(role) }
+        )
+        return
+    }
+
+    val defaultScreen = if (userRole == UserRole.ADMIN) AppScreen.ADMIN else AppScreen.HOME
+    val navItems = if (userRole == UserRole.ADMIN) {
+        listOf(AppScreen.HOME, AppScreen.OUTDOOR_MAP, AppScreen.SCHEDULE, AppScreen.BUSES, AppScreen.ADMIN)
+    } else {
+        listOf(AppScreen.HOME, AppScreen.OUTDOOR_MAP, AppScreen.SCHEDULE, AppScreen.BUSES, AppScreen.ASK_AI)
+    }
+
+    BackHandler(enabled = showAssistantSheet || currentScreen != defaultScreen) {
         if (showAssistantSheet) {
             showAssistantSheet = false
         } else {
-            viewModel.navigateToScreen(AppScreen.HOME)
+            viewModel.navigateToScreen(defaultScreen)
         }
     }
 
@@ -198,7 +225,7 @@ fun BBSUTSDApp(
                     windowInsets = WindowInsets.navigationBars,
                     modifier = Modifier.testTag("main_bottom_nav_bar")
                 ) {
-                    AppScreen.values().forEach { screen ->
+                    navItems.forEach { screen ->
                         val isSelected = currentScreen == screen
                         NavigationBarItem(
                             selected = isSelected,
@@ -218,6 +245,7 @@ fun BBSUTSDApp(
                                         AppScreen.SCHEDULE -> "Classes"
                                         AppScreen.BUSES -> "Buses"
                                         AppScreen.ASK_AI -> "Gemini"
+                                        AppScreen.ADMIN -> "Admin"
                                     },
                                     fontFamily = BodyFontFamily,
                                     fontSize = 10.5.sp,
@@ -247,11 +275,18 @@ fun BBSUTSDApp(
                 .padding(innerPadding)
         ) {
             when (currentScreen) {
-                AppScreen.HOME -> HomeScreen(viewModel = viewModel)
+                AppScreen.HOME -> HomeScreen(
+                    viewModel = viewModel,
+                    onAskGeminiPrompt = { prompt ->
+                        aiViewModel.sendMessage(prompt)
+                        showAssistantSheet = true
+                    }
+                )
                 AppScreen.OUTDOOR_MAP -> OutdoorMapScreen(viewModel = viewModel)
                 AppScreen.SCHEDULE -> ScheduleScreen(viewModel = viewModel)
                 AppScreen.BUSES -> BusesScreen(viewModel = viewModel)
                 AppScreen.ASK_AI -> GeminiBotScreen(mainViewModel = viewModel, aiViewModel = aiViewModel)
+                AppScreen.ADMIN -> AdminScreen(viewModel = viewModel)
             }
 
             if (selectedPin != null) {

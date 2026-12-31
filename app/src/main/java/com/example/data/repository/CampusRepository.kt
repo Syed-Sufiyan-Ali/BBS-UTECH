@@ -1,6 +1,9 @@
 package com.example.data.repository
 
+import android.content.Context
+import android.content.SharedPreferences
 import com.example.data.model.AcademicResource
+import com.example.data.model.AppSettings
 import com.example.data.model.Building
 import com.example.data.model.BusPointRoute
 import com.example.data.model.BusStopTiming
@@ -14,13 +17,15 @@ import com.example.data.model.UserLocation
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import org.json.JSONArray
+import org.json.JSONObject
 import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.math.sqrt
 
-class CampusRepository {
+class CampusRepository(context: Context? = null) {
 
     // Verified center coordinates of BBSUTSD (27°30'39"N 68°44'30"E, near Civil Hospital / Hami Road, Khairpur Mirs)
     companion object {
@@ -30,10 +35,21 @@ class CampusRepository {
         const val MAIN_GATES_LNG = 68.743880
         const val CAMPUS_RADIUS_METERS = 360.0 // Full campus grounds span
 
+        private const val PREFS_NAME = "bbsutsd_admin_prefs_v1"
+        private const val KEY_SCHEDULES_JSON = "schedules_json"
+        private const val KEY_BUSES_JSON = "buses_json"
+        private const val KEY_SETTINGS_JSON = "settings_json"
+        private const val KEY_SAVED_DEPT = "saved_dept"
+        private const val KEY_SAVED_SEM = "saved_sem"
+        private const val KEY_SAVED_SEC = "saved_sec"
+
         val PRESET_USER_LOCATIONS = listOf(
             UserLocation(MAIN_GATES_LAT, MAIN_GATES_LNG, true, "Main Gates (Old & New Buildings)")
         )
     }
+
+    private val prefs: SharedPreferences? =
+        context?.applicationContext?.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
     data class EffectiveOriginResult(
         val latitude: Double,
@@ -48,7 +64,9 @@ class CampusRepository {
     private val _allPins = MutableStateFlow<List<CampusPin>>(generateCampusPins())
     val allPins: StateFlow<List<CampusPin>> = _allPins.asStateFlow()
 
-    private val _schedules = MutableStateFlow<List<ClassScheduleItem>>(generateScheduleItems())
+    private val _schedules = MutableStateFlow<List<ClassScheduleItem>>(
+        loadSchedulesFromPrefs() ?: generateScheduleItems()
+    )
     val schedules: StateFlow<List<ClassScheduleItem>> = _schedules.asStateFlow()
 
     private val _resources = MutableStateFlow<List<AcademicResource>>(generateAcademicResources())
@@ -60,23 +78,241 @@ class CampusRepository {
     private val _notices = MutableStateFlow<List<CampusNotice>>(generateNotices())
     val notices: StateFlow<List<CampusNotice>> = _notices.asStateFlow()
 
-    private val _busPointRoutes = MutableStateFlow<List<BusPointRoute>>(generateBusPointRoutes())
+    private val _busPointRoutes = MutableStateFlow<List<BusPointRoute>>(
+        loadBusesFromPrefs() ?: generateBusPointRoutes()
+    )
     val busPointRoutes: StateFlow<List<BusPointRoute>> = _busPointRoutes.asStateFlow()
 
+    private val _appSettings = MutableStateFlow(loadSettingsFromPrefs() ?: AppSettings())
+    val appSettings: StateFlow<AppSettings> = _appSettings.asStateFlow()
+
     // Saved student preference for quick timetable view
-    private val _savedDept = MutableStateFlow("Computer Systems Engineering")
+    private val _savedDept = MutableStateFlow(
+        prefs?.getString(KEY_SAVED_DEPT, "Computer Systems Engineering") ?: "Computer Systems Engineering"
+    )
     val savedDept: StateFlow<String> = _savedDept.asStateFlow()
 
-    private val _savedSemester = MutableStateFlow(1)
+    private val _savedSemester = MutableStateFlow(prefs?.getInt(KEY_SAVED_SEM, 1) ?: 1)
     val savedSemester: StateFlow<Int> = _savedSemester.asStateFlow()
 
-    private val _savedSection = MutableStateFlow("A")
+    private val _savedSection = MutableStateFlow(prefs?.getString(KEY_SAVED_SEC, "A") ?: "A")
     val savedSection: StateFlow<String> = _savedSection.asStateFlow()
 
     fun updateSavedSchedule(dept: String, semester: Int, section: String) {
         _savedDept.value = dept
         _savedSemester.value = semester
         _savedSection.value = section
+        prefs?.edit()
+            ?.putString(KEY_SAVED_DEPT, dept)
+            ?.putInt(KEY_SAVED_SEM, semester)
+            ?.putString(KEY_SAVED_SEC, section)
+            ?.apply()
+    }
+
+    // --- Admin Mutations (persisted locally via SharedPreferences) ---
+
+    fun addClassSchedule(item: ClassScheduleItem) {
+        val updated = (_schedules.value + item).sortedBy { it.startMinutes }
+        _schedules.value = updated
+        persistSchedules(updated)
+    }
+
+    fun removeClassSchedule(id: String) {
+        val updated = _schedules.value.filterNot { it.id == id }
+        _schedules.value = updated
+        persistSchedules(updated)
+    }
+
+    fun addBusRoute(route: BusPointRoute) {
+        val updated = (_busPointRoutes.value.filterNot { it.pointNumber == route.pointNumber } + route)
+            .sortedBy { it.pointNumber }
+        _busPointRoutes.value = updated
+        persistBuses(updated)
+    }
+
+    fun removeBusRoute(pointNumber: Int) {
+        val updated = _busPointRoutes.value.filterNot { it.pointNumber == pointNumber }
+        _busPointRoutes.value = updated
+        persistBuses(updated)
+    }
+
+    fun updateAppSettings(settings: AppSettings) {
+        _appSettings.value = settings
+        persistSettings(settings)
+    }
+
+    fun resetAllToDefaults() {
+        _schedules.value = generateScheduleItems()
+        _busPointRoutes.value = generateBusPointRoutes()
+        _appSettings.value = AppSettings()
+        prefs?.edit()
+            ?.remove(KEY_SCHEDULES_JSON)
+            ?.remove(KEY_BUSES_JSON)
+            ?.remove(KEY_SETTINGS_JSON)
+            ?.apply()
+    }
+
+    private fun persistSchedules(list: List<ClassScheduleItem>) {
+        val p = prefs ?: return
+        runCatching {
+            val arr = JSONArray()
+            list.forEach { item ->
+                arr.put(
+                    JSONObject().apply {
+                        put("id", item.id)
+                        put("department", item.department)
+                        put("deptCode", item.deptCode)
+                        put("semester", item.semester)
+                        put("section", item.section)
+                        put("dayName", item.dayName)
+                        put("subjectCode", item.subjectCode)
+                        put("subjectTitle", item.subjectTitle)
+                        put("timeSlot", item.timeSlot)
+                        put("startMinutes", item.startMinutes)
+                        put("endMinutes", item.endMinutes)
+                        put("instructor", item.instructor)
+                        put("locationPinId", item.locationPinId)
+                        put("roomLabel", item.roomLabel)
+                        put("isLab", item.isLab)
+                    }
+                )
+            }
+            p.edit().putString(KEY_SCHEDULES_JSON, arr.toString()).apply()
+        }
+    }
+
+    private fun loadSchedulesFromPrefs(): List<ClassScheduleItem>? {
+        val raw = prefs?.getString(KEY_SCHEDULES_JSON, null) ?: return null
+        return runCatching {
+            val arr = JSONArray(raw)
+            List(arr.length()) { idx ->
+                val obj = arr.getJSONObject(idx)
+                ClassScheduleItem(
+                    id = obj.getString("id"),
+                    department = obj.getString("department"),
+                    deptCode = obj.getString("deptCode"),
+                    semester = obj.getInt("semester"),
+                    section = obj.getString("section"),
+                    dayName = obj.getString("dayName"),
+                    subjectCode = obj.getString("subjectCode"),
+                    subjectTitle = obj.getString("subjectTitle"),
+                    timeSlot = obj.getString("timeSlot"),
+                    startMinutes = obj.getInt("startMinutes"),
+                    endMinutes = obj.getInt("endMinutes"),
+                    instructor = obj.getString("instructor"),
+                    locationPinId = obj.optString("locationPinId", ""),
+                    roomLabel = obj.getString("roomLabel"),
+                    isLab = obj.optBoolean("isLab", false)
+                )
+            }
+        }.getOrNull()
+    }
+
+    private fun persistBuses(list: List<BusPointRoute>) {
+        val p = prefs ?: return
+        runCatching {
+            val arr = JSONArray()
+            list.forEach { route ->
+                val citiesArr = JSONArray()
+                route.citiesCovered.forEach { citiesArr.put(it) }
+                val stopsArr = JSONArray()
+                route.stops.forEach { stop ->
+                    stopsArr.put(
+                        JSONObject().apply {
+                            put("stopName", stop.stopName)
+                            put("cityArea", stop.cityArea)
+                            put("morningPickup", stop.morningPickup)
+                            put("note", stop.note)
+                        }
+                    )
+                }
+                arr.put(
+                    JSONObject().apply {
+                        put("pointNumber", route.pointNumber)
+                        put("busTitle", route.busTitle)
+                        put("busNumber", route.busNumber)
+                        put("corridorSummary", route.corridorSummary)
+                        put("citiesCovered", citiesArr)
+                        put("morningStartTime", route.morningStartTime)
+                        put("campusArrivalTime", route.campusArrivalTime)
+                        put("afternoonDepartureTime", route.afternoonDepartureTime)
+                        put("driverOrIncharge", route.driverOrIncharge)
+                        put("contactPhone", route.contactPhone)
+                        put("stops", stopsArr)
+                    }
+                )
+            }
+            p.edit().putString(KEY_BUSES_JSON, arr.toString()).apply()
+        }
+    }
+
+    private fun loadBusesFromPrefs(): List<BusPointRoute>? {
+        val raw = prefs?.getString(KEY_BUSES_JSON, null) ?: return null
+        return runCatching {
+            val arr = JSONArray(raw)
+            List(arr.length()) { idx ->
+                val obj = arr.getJSONObject(idx)
+                val citiesJson = obj.optJSONArray("citiesCovered") ?: JSONArray()
+                val cities = List(citiesJson.length()) { i -> citiesJson.getString(i) }
+                val stopsJson = obj.optJSONArray("stops") ?: JSONArray()
+                val stops = List(stopsJson.length()) { i ->
+                    val s = stopsJson.getJSONObject(i)
+                    BusStopTiming(
+                        stopName = s.getString("stopName"),
+                        cityArea = s.optString("cityArea", ""),
+                        morningPickup = s.optString("morningPickup", ""),
+                        note = s.optString("note", "")
+                    )
+                }
+                BusPointRoute(
+                    pointNumber = obj.getInt("pointNumber"),
+                    busTitle = obj.getString("busTitle"),
+                    busNumber = obj.getString("busNumber"),
+                    corridorSummary = obj.optString("corridorSummary", ""),
+                    citiesCovered = cities,
+                    morningStartTime = obj.optString("morningStartTime", "07:00 AM"),
+                    campusArrivalTime = obj.optString("campusArrivalTime", "08:25 AM"),
+                    afternoonDepartureTime = obj.optString("afternoonDepartureTime", "03:30 PM"),
+                    driverOrIncharge = obj.optString("driverOrIncharge", "Transport Staff"),
+                    contactPhone = obj.optString("contactPhone", "0304-3482840"),
+                    stops = stops
+                )
+            }
+        }.getOrNull()
+    }
+
+    private fun persistSettings(settings: AppSettings) {
+        val p = prefs ?: return
+        runCatching {
+            val obj = JSONObject().apply {
+                put("termLabel", settings.termLabel)
+                put("announcementBanner", settings.announcementBanner)
+                put("showAnnouncement", settings.showAnnouncement)
+                put("transportHelpline", settings.transportHelpline)
+                put("campusEmail", settings.campusEmail)
+                put("campusGateHours", settings.campusGateHours)
+                put("morningArrivalDefault", settings.morningArrivalDefault)
+                put("afternoonReturnDefault", settings.afternoonReturnDefault)
+            }
+            p.edit().putString(KEY_SETTINGS_JSON, obj.toString()).apply()
+        }
+    }
+
+    private fun loadSettingsFromPrefs(): AppSettings? {
+        val raw = prefs?.getString(KEY_SETTINGS_JSON, null) ?: return null
+        return runCatching {
+            val obj = JSONObject(raw)
+            AppSettings(
+                termLabel = obj.optString("termLabel", "Fall 2026 Timetable"),
+                announcementBanner = obj.optString("announcementBanner", ""),
+                showAnnouncement = obj.optBoolean("showAnnouncement", false),
+                transportHelpline = obj.optString("transportHelpline", "0304-3482840"),
+                campusEmail = obj.optString("campusEmail", "info@bbsutsd.edu.pk"),
+                campusGateHours = obj.optString("campusGateHours", "08:00 AM - 05:00 PM (Main Gates 24/7)"),
+                morningArrivalDefault = obj.optString("morningArrivalDefault", "08:25 AM"),
+                afternoonReturnDefault = obj.optString("afternoonReturnDefault", "03:30 PM")
+            )
+        }.getOrNull()
     }
 
     fun getPinById(id: String): CampusPin? {

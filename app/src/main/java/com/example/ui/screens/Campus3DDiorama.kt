@@ -129,29 +129,31 @@ fun Interactive3DCampusCard(
     hasLiveGps: Boolean,
     onLocatePinById: (String) -> Unit,
     onOpenMap: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    busCount: Int = 7
 ) {
     val landmarks = remember { campusLandmarks3D() }
     var selectedId by remember { mutableStateOf("new_1_smart_class") }
     var autoOrbit by remember { mutableStateOf(true) }
 
     val yawAnim = remember { Animatable(38f) }
-    val pitchAnim = remember { Animatable(32f) }
+    val pitchAnim = remember { Animatable(30f) }
     var animTimeSec by remember { mutableFloatStateOf(0f) }
     val scope = rememberCoroutineScope()
 
     LaunchedEffect(autoOrbit) {
         var lastTime = 0L
         while (true) {
-            withFrameMillis { now ->
+            val dt = withFrameMillis { now ->
                 if (lastTime == 0L) lastTime = now
-                val dt = ((now - lastTime).coerceAtMost(50L)) / 1000f
+                val delta = ((now - lastTime).coerceAtMost(50L)) / 1000f
                 lastTime = now
-                animTimeSec += dt
-                if (autoOrbit && !yawAnim.isRunning) {
-                    val nextYaw = (yawAnim.value + dt * 15f) % 360f
-                    scope.launch { yawAnim.snapTo(nextYaw) }
-                }
+                delta
+            }
+            animTimeSec += dt
+            if (autoOrbit && !yawAnim.isRunning) {
+                val nextYaw = (yawAnim.value + dt * 15f) % 360f
+                yawAnim.snapTo(nextYaw)
             }
         }
     }
@@ -260,7 +262,7 @@ fun Interactive3DCampusCard(
                             autoOrbit = false
                             scope.launch {
                                 yawAnim.snapTo((yawAnim.value - dragAmount.x * 0.42f + 360f) % 360f)
-                                pitchAnim.snapTo((pitchAnim.value + dragAmount.y * 0.30f).coerceIn(18f, 66f))
+                                pitchAnim.snapTo((pitchAnim.value + dragAmount.y * 0.30f).coerceIn(16f, 68f))
                             }
                         }
                     }
@@ -464,7 +466,7 @@ fun Interactive3DCampusCard(
                     onClick = onOpenMap
                 )
                 DioramaMetricPill(
-                    value = "7",
+                    value = "$busCount",
                     label = "Buses",
                     valueColor = LuminousEmerald,
                     modifier = Modifier.weight(1f),
@@ -550,19 +552,27 @@ private fun DrawScope.drawCampusScene3D(
     val sinP = sin(pitch)
 
     val camDist = 14.5f
-    val fovScale = size.minDimension * 1.48f
+    val fovScale = size.minDimension * 1.44f
     val cxScreen = size.width * 0.5f
-    val cyScreen = size.height * 0.54f
+    val cyScreen = size.height * 0.57f
 
-    fun transformPoint(v: Vec3): Pair<Offset, Float> {
+    fun transformToCamera(v: Vec3): Vec3 {
         val rx = v.x * cosY - v.z * sinY
         val rz = v.x * sinY + v.z * cosY
         val ry = v.y * cosP - rz * sinP
-        val tz = v.y * sinP + rz * cosP + camDist
-        val safeZ = tz.coerceAtLeast(1.5f)
-        val sx = cxScreen + (rx / safeZ) * fovScale
-        val sy = cyScreen - (ry / safeZ) * fovScale
-        return Offset(sx, sy) to safeZ
+        val cz = v.y * sinP + rz * cosP
+        return Vec3(rx, ry, cz)
+    }
+
+    fun transformPoint(v: Vec3): Pair<Offset, Float> {
+        val cam = transformToCamera(v)
+        // Camera sits at (0, 0, +camDist) looking toward origin (-Z).
+        // Subtracting cz ensures closer (+Z) and higher (+Y) points have smaller depth
+        // and render larger & in front of further/lower points.
+        val depth = (camDist - cam.z).coerceAtLeast(2.0f)
+        val sx = cxScreen + (cam.x / depth) * fovScale
+        val sy = cyScreen - (cam.y / depth) * fovScale
+        return Offset(sx, sy) to depth
     }
 
     val polys = mutableListOf<ProjectedPoly>()
@@ -585,18 +595,29 @@ private fun DrawScope.drawCampusScene3D(
             Vec3(box.cx - hx, y1, box.cz + hz)  // 7: L F top
         )
 
+        val camVerts = v.map { transformToCamera(it) }
         val projected = v.map { transformPoint(it) }
+
+        data class FaceSpec(val indices: List<Int>, val normal: Vec3, val color: Color, val depthBias: Float)
         val faces = listOf(
-            Triple(listOf(4, 5, 6, 7), box.topColor, true),    // Top
-            Triple(listOf(3, 2, 6, 7), box.frontColor, false), // Front (+Z)
-            Triple(listOf(0, 1, 5, 4), box.frontColor.copy(alpha = 0.85f), false), // Back (-Z)
-            Triple(listOf(1, 2, 6, 5), box.sideColor, false),  // Right (+X)
-            Triple(listOf(0, 3, 7, 4), box.sideColor.copy(alpha = 0.88f), false)   // Left (-X)
+            FaceSpec(listOf(4, 5, 6, 7), Vec3(0f, 1f, 0f), box.topColor, -0.02f),                          // Top (+Y)
+            FaceSpec(listOf(3, 2, 6, 7), Vec3(0f, 0f, 1f), box.frontColor, 0f),                            // Front (+Z)
+            FaceSpec(listOf(0, 1, 5, 4), Vec3(0f, 0f, -1f), box.frontColor.copy(alpha = 0.85f), 0f),       // Back (-Z)
+            FaceSpec(listOf(1, 2, 6, 5), Vec3(1f, 0f, 0f), box.sideColor, 0f),                             // Right (+X)
+            FaceSpec(listOf(0, 3, 7, 4), Vec3(-1f, 0f, 0f), box.sideColor.copy(alpha = 0.88f), 0f)         // Left (-X)
         )
-        faces.forEach { (indices, color, isTop) ->
-            val pts = indices.map { projected[it].first }
-            val avgDepth = indices.map { projected[it].second }.average().toFloat() - if (isTop) 0.02f else 0f
-            polys.add(ProjectedPoly(pts, color, strokeColor, avgDepth))
+        faces.forEach { face ->
+            val rotN = transformToCamera(face.normal)
+            val centerX = face.indices.map { camVerts[it].x }.average().toFloat()
+            val centerY = face.indices.map { camVerts[it].y }.average().toFloat()
+            val centerZ = face.indices.map { camVerts[it].z }.average().toFloat()
+            // View vector from face center toward camera at (0, 0, camDist)
+            val facing = rotN.x * (-centerX) + rotN.y * (-centerY) + rotN.z * (camDist - centerZ)
+            if (facing > 0f) {
+                val pts = face.indices.map { projected[it].first }
+                val avgDepth = face.indices.map { projected[it].second }.average().toFloat() + face.depthBias
+                polys.add(ProjectedPoly(pts, face.color, strokeColor, avgDepth))
+            }
         }
     }
 

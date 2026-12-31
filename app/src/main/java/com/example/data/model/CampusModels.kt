@@ -123,3 +123,20 @@ data class BusPointRoute(
     val contactPhone: String,
     val stops: List<BusStopTiming>
 )
+
+enum class UserRole {
+    STUDENT,
+    ADMIN
+}
+
+data class AppSettings(
+    val termLabel: String = "Fall 2026 Timetable",
+    val announcementBanner: String = "",
+    val showAnnouncement: Boolean = false,
+    val transportHelpline: String = "0304-3482840",
+    val campusEmail: String = "info@bbsutsd.edu.pk",
+    val campusGateHours: String = "08:00 AM - 05:00 PM (Main Gates 24/7)",
+    val morningArrivalDefault: String = "08:25 AM",
+    val afternoonReturnDefault: String = "03:30 PM"
+)
+

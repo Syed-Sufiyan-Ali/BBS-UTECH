@@ -12,9 +12,13 @@ import {
   X,
 } from 'lucide-react';
 import {
+  ACADEMIC_RESOURCES,
   BUILDINGS,
   BUS_POINT_ROUTES,
+  CAMPUS_NOTICES,
   CAMPUS_PINS,
+  CLASS_SCHEDULES,
+  FACULTY_MEMBERS,
 } from '../data/campusData';
 import type { CampusPin } from '../types/campus';
 
@@ -38,10 +42,10 @@ const KEY_STORAGE = 'bbsutsd.gemini.web_key.v1';
 const SPRING_TACTILE = { type: 'spring' as const, stiffness: 360, damping: 24 };
 
 const STARTER_PROMPTS = [
-  'Electronics & Computer Lab kahan hai?',
+  'What is the CGPA & attendance rule at BBSUTSD?',
+  'How do freshmen get ID card, library & CMS access?',
   'Bus 03 Sukkur timing & stops batao',
-  'Guide me from Main Gate to Central Library',
-  'Who built this BBSUTSD campus app?',
+  'Electronics & Computer Lab kahan hai?',
 ];
 
 function buildCampusSystemInstruction(): string {
@@ -55,16 +59,49 @@ function buildCampusSystemInstruction(): string {
       `- Point #${b.pointNumber} (${b.busTitle} / ${b.busNumber}): ${b.corridorSummary}. Departs ${b.morningStartTime}, arrives campus ${b.campusArrivalTime}, departs afternoon ${b.afternoonDepartureTime}. Incharge: ${b.driverOrIncharge} (${b.contactPhone}).`
   ).join('\n');
 
+  const schedulesSummary = CLASS_SCHEDULES.map(
+    (s) =>
+      `- ${s.deptCode} Sem ${s.semester} Sec ${s.section} | ${s.dayName} ${s.timeSlot}: ${s.subjectCode} ${s.subjectTitle} (${s.instructor}) @ ${s.roomLabel}${s.isLab ? ' [LAB]' : ''}`
+  ).join('\n');
+
+  const resourcesSummary = ACADEMIC_RESOURCES.map(
+    (r) =>
+      `- ${r.title} [${r.category}]: ${r.description} Details: ${r.details.replace(/\n/g, ' ')}`
+  ).join('\n');
+
+  const facultySummary = FACULTY_MEMBERS.map(
+    (f) =>
+      `- ${f.name} — ${f.designation}, ${f.department} | ${f.roomName} | ${f.email} (${f.phoneExt})`
+  ).join('\n');
+
+  const noticesSummary = CAMPUS_NOTICES.map(
+    (n) => `- [${n.date} | ${n.category}] ${n.title}: ${n.summary}`
+  ).join('\n');
+
   return [
-    'You are BBSUTSD Campus Copilot — the helpful AI assistant for The Benazir Bhutto Shaheed University of Technology & Skill Development (BBS-UTECH), Khairpur Mirs.',
-    'Respond warmly and concisely in whichever language the user writes (English or Roman Urdu).',
-    'Only state facts grounded in the official dataset below. App creators: Team Terminator (Syed Sufiyan Ali, Atif Ubed Soomro, Bilal Abbasi, Arham Qureshi).',
+    'You are BBSUTSD Campus Copilot — the comprehensive AI assistant for The Benazir Bhutto Shaheed University of Technology & Skill Development (BBS-UTECH), Khairpur Mirs.',
+    'Respond warmly and concisely in whichever language the user writes (English, Roman Urdu, or Urdu).',
+    'You are NOT limited to the campus map and buses! Answer ANYTHING relevant to BBSUTSD Khairpur Mirs and university student life: admissions, departments, degree programs, study tips, engineering/technology concepts, FYP ideas, attendance rules (75% rule), CGPA/grading, scholarships, CMS/LMS portal help, freshman onboarding, faculty, notices, class schedules, exams, campus directions, and bus routes.',
+    'Prefer the official dataset below for specific campus rooms, timetables, buses, faculty, and notices. For broader university questions not explicitly in the dataset (e.g., latest fee figures or admission deadlines), give a helpful answer using general knowledge and suggest verifying official dates/fees at bbsutsd.edu.pk or info@bbsutsd.edu.pk.',
+    'App creators: Team Terminator (Syed Sufiyan Ali, Atif Ubed Soomro, Bilal Abbasi, Arham Qureshi).',
     '',
     `Official Campus Pins (${CAMPUS_PINS.length}):`,
     pinsSummary,
     '',
+    `Class Schedules (${CLASS_SCHEDULES.length}):`,
+    schedulesSummary,
+    '',
     `Official Bus & Coaster Routes (${BUS_POINT_ROUTES.length}):`,
     busesSummary,
+    '',
+    'University Guides, Policies & Portals:',
+    resourcesSummary,
+    '',
+    'Faculty & Admin Directory:',
+    facultySummary,
+    '',
+    'Campus Notices:',
+    noticesSummary,
   ].join('\n');
 }
 
@@ -385,8 +422,9 @@ export function CampusChatbot({
                             Assalam-o-Alaikum! How can I guide you?
                           </p>
                           <p className="mt-1 text-xs leading-relaxed text-[#5C5147]">
-                            Ask in English or Roman Urdu about any campus building, Spiderfy
-                            lab, Main Gate directions, or the 7 morning bus &amp; coaster routes.
+                            Ask in English or Roman Urdu about anything at BBSUTSD — admissions,
+                            CGPA &amp; exams, scholarships, CMS portal, faculty, classes, study tips,
+                            campus directions, or bus routes.
                           </p>
                         </div>
                         <p className="font-mono text-[10px] font-bold uppercase tracking-wider text-[#7C4D2B]">
@@ -506,7 +544,7 @@ export function CampusChatbot({
                     type="text"
                     value={inputDraft}
                     onChange={(e) => setInputDraft(e.target.value)}
-                    placeholder="Ask about labs, buses, gates..."
+                    placeholder="Ask anything about BBSUTSD..."
                     className="flex-1 rounded-full border border-[#DFCBB4] bg-[#FAF7F2] px-4 py-2.5 text-xs text-[#1F1812] placeholder-[#7D7166] outline-none focus:border-[#7C4D2B]"
                   />
                   <motion.button

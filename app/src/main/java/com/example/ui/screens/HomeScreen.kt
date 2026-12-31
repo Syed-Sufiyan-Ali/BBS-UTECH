@@ -37,22 +37,28 @@ import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.filled.Campaign
 import androidx.compose.material.icons.filled.DirectionsBus
+import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.NearMe
 import androidx.compose.material.icons.filled.Route
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.School
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -77,8 +83,10 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
+import com.example.data.model.AcademicResource
 import com.example.data.model.CampusPin
 import com.example.ui.MainViewModel
+import com.example.ui.components.TactileSearchBar
 import com.example.ui.navigation.AppScreen
 import com.example.ui.theme.BodyFontFamily
 import com.example.ui.theme.BrassGold
@@ -111,17 +119,24 @@ import com.example.ui.theme.nuttyButtonElevation
 import com.example.ui.theme.warmShadow
 import kotlinx.coroutines.delay
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HomeScreen(
     viewModel: MainViewModel,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onAskGeminiPrompt: ((String) -> Unit)? = null
 ) {
     val allPins by viewModel.repository.allPins.collectAsState()
+    val busRoutes by viewModel.repository.busPointRoutes.collectAsState()
+    val resources by viewModel.repository.resources.collectAsState()
+    val appSettings by viewModel.repository.appSettings.collectAsState()
+    val userRole by viewModel.userRole.collectAsState()
     val nextClass by viewModel.nextClassItem.collectAsState()
     val userLocation by viewModel.locationHelper.currentLocation.collectAsState()
 
     var searchQuery by remember { mutableStateOf("") }
     var searchResults by remember { mutableStateOf<List<CampusPin>>(emptyList()) }
+    var selectedResource by remember { mutableStateOf<AcademicResource?>(null) }
     var heroVisible by remember { mutableStateOf(false) }
     var quickStripVisible by remember { mutableStateOf(false) }
     var sectionsVisible by remember { mutableStateOf(false) }
@@ -228,6 +243,75 @@ fun HomeScreen(
                                     )
                                 }
                             }
+                            Spacer(modifier = Modifier.weight(1f))
+                            Surface(
+                                color = WalnutNight.copy(alpha = 0.85f),
+                                shape = RoundedCornerShape(50),
+                                border = BorderStroke(1.dp, BrassGold.copy(alpha = 0.35f)),
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .clip(RoundedCornerShape(50))
+                                    .clickable { viewModel.switchRole() }
+                                    .testTag("home_switch_role_chip")
+                            ) {
+                                Text(
+                                    text = if (userRole == com.example.data.model.UserRole.ADMIN) "Admin • Exit" else "Role",
+                                    fontFamily = MonoFontFamily,
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = BrassGold,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
+                                )
+                            }
+                        }
+
+                        if (appSettings.showAnnouncement && appSettings.announcementBanner.isNotBlank()) {
+                            Spacer(modifier = Modifier.height(12.dp))
+                            Surface(
+                                color = BrassGold.copy(alpha = 0.14f),
+                                shape = RoundedCornerShape(16.dp),
+                                border = BorderStroke(1.dp, BrassGold.copy(alpha = 0.45f)),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("home_announcement_banner")
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Box(
+                                        contentAlignment = Alignment.Center,
+                                        modifier = Modifier
+                                            .size(28.dp)
+                                            .clip(CircleShape)
+                                            .background(BrassGold.copy(alpha = 0.2f))
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.Campaign,
+                                            contentDescription = null,
+                                            tint = BrassGold,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    }
+                                    Spacer(modifier = Modifier.width(10.dp))
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = "CAMPUS NOTICE",
+                                            fontFamily = MonoFontFamily,
+                                            fontSize = 9.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = BrassGold
+                                        )
+                                        Text(
+                                            text = appSettings.announcementBanner,
+                                            fontFamily = BodyFontFamily,
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = IvoryCream
+                                        )
+                                    }
+                                }
+                            }
                         }
 
                         Spacer(modifier = Modifier.height(16.dp))
@@ -324,7 +408,7 @@ fun HomeScreen(
                                 )
                                 Spacer(modifier = Modifier.width(6.dp))
                                 Text(
-                                    text = "Buses (7)",
+                                    text = "Buses (${busRoutes.size})",
                                     fontFamily = DisplayFontFamily,
                                     fontSize = 13.sp,
                                     fontWeight = FontWeight.SemiBold,
@@ -335,57 +419,21 @@ fun HomeScreen(
 
                         Spacer(modifier = Modifier.height(14.dp))
 
-                        // Frosted Quick Search Pill inside Hero Stage
-                        OutlinedTextField(
-                            value = searchQuery,
-                            onValueChange = {
-                                searchQuery = it
-                                searchResults = if (it.trim().isNotEmpty()) {
-                                    viewModel.repository.searchPins(it).take(5)
+                        // Bespoke Tactile Hero Search Capsule + Quick Filter Pills
+                        TactileSearchBar(
+                            query = searchQuery,
+                            onQueryChange = { q ->
+                                searchQuery = q
+                                searchResults = if (q.trim().isNotEmpty()) {
+                                    viewModel.repository.searchPins(q).take(5)
                                 } else {
                                     emptyList()
                                 }
                             },
-                            placeholder = {
-                                Text(
-                                    "Quick search: Central Library, Main Gates, Mosque...",
-                                    fontFamily = BodyFontFamily,
-                                    fontSize = 12.sp,
-                                    color = SandstoneMuted,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            },
-                            leadingIcon = {
-                                Icon(Icons.Default.Search, contentDescription = null, tint = BrassGold)
-                            },
-                            trailingIcon = {
-                                if (searchQuery.isNotEmpty()) {
-                                    IconButton(
-                                        onClick = {
-                                            searchQuery = ""
-                                            searchResults = emptyList()
-                                        },
-                                        modifier = Modifier.minimumInteractiveComponentSize()
-                                    ) {
-                                        Icon(Icons.Default.Close, contentDescription = "Clear", tint = BrassGoldSoft)
-                                    }
-                                }
-                            },
-                            colors = OutlinedTextFieldDefaults.colors(
-                                focusedContainerColor = WalnutNight.copy(alpha = 0.9f),
-                                unfocusedContainerColor = WalnutNight.copy(alpha = 0.72f),
-                                focusedTextColor = IvoryCream,
-                                unfocusedTextColor = IvoryCream,
-                                focusedBorderColor = BrassGold,
-                                unfocusedBorderColor = EspressoBorder,
-                                cursorColor = BrassGold
-                            ),
-                            shape = RoundedCornerShape(50),
-                            singleLine = true,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("home_instant_search_input")
+                            placeholder = "Search Library, Labs, HOD, Mosque, Gates...",
+                            inputTag = "home_instant_search_input",
+                            darkStage = true,
+                            quickSuggestions = listOf("Library", "Electronics", "Mosque", "Cafeteria", "HOD", "Gates")
                         )
 
                         AnimatedVisibility(
@@ -474,7 +522,8 @@ fun HomeScreen(
                             pinCount = allPins.size,
                             hasLiveGps = userLocation != null,
                             onLocatePinById = { pinId -> viewModel.locatePinById(pinId) },
-                            onOpenMap = { viewModel.navigateToScreen(AppScreen.OUTDOOR_MAP) }
+                            onOpenMap = { viewModel.navigateToScreen(AppScreen.OUTDOOR_MAP) },
+                            busCount = busRoutes.size
                         )
                     }
                 }
@@ -653,7 +702,7 @@ fun HomeScreen(
 
                         CompactBentoModuleCard(
                             eyebrow = "03 • TRANSIT",
-                            title = "Buses (7)",
+                            title = "Buses (${busRoutes.size})",
                             description = "Bus 01–05, Hino & Coaster stops & contacts.",
                             icon = Icons.Default.DirectionsBus,
                             iconBg = CampusCrimsonTint,
@@ -743,10 +792,213 @@ fun HomeScreen(
         }
 
         // =====================================================================
-        // 6. DEV TEAM CREDITS — ESPRESSO TEAM TERMINATOR SHOWCASE
+        // 6. UNIVERSITY HANDBOOK & STUDENT SERVICES DECK
+        // =====================================================================
+        item {
+            AnimatedVisibility(
+                visible = sectionsVisible,
+                enter = fadeIn(tween(540, delayMillis = 120))
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                imageVector = Icons.Default.MenuBook,
+                                contentDescription = null,
+                                tint = RoastedWalnut,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = "HANDBOOK & STUDENT SERVICES",
+                                fontFamily = MonoFontFamily,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = RoastedWalnut
+                            )
+                        }
+                        Text(
+                            text = "Tap to read",
+                            fontFamily = BodyFontFamily,
+                            fontSize = 11.sp,
+                            color = SlateGray
+                        )
+                    }
+
+                    LazyRow(
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        contentPadding = PaddingValues(horizontal = 1.dp)
+                    ) {
+                        items(resources, key = { it.id }) { res ->
+                            Surface(
+                                color = PureSurface,
+                                shape = RoundedCornerShape(22.dp),
+                                border = BorderStroke(1.dp, HazelnutBorder),
+                                modifier = Modifier
+                                    .width(245.dp)
+                                    .warmShadow(4.dp, RoundedCornerShape(22.dp))
+                                    .clip(RoundedCornerShape(22.dp))
+                                    .clickable { selectedResource = res }
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(16.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Surface(
+                                        color = com.example.ui.theme.ToastedCreamTint,
+                                        shape = RoundedCornerShape(50),
+                                        border = BorderStroke(1.dp, HazelnutBorder)
+                                    ) {
+                                        Text(
+                                            text = res.category.uppercase(),
+                                            fontFamily = MonoFontFamily,
+                                            fontSize = 9.5.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = RoastedWalnut,
+                                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+                                        )
+                                    }
+                                    Text(
+                                        text = res.title,
+                                        fontFamily = DisplayFontFamily,
+                                        fontSize = 14.5.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = InkBlack,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = res.description,
+                                        fontFamily = BodyFontFamily,
+                                        fontSize = 12.sp,
+                                        lineHeight = 17.sp,
+                                        color = SlateGray,
+                                        maxLines = 3,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Text(
+                                            text = res.actionText,
+                                            fontFamily = DisplayFontFamily,
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = RoastedWalnut
+                                        )
+                                        Icon(
+                                            imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                                            contentDescription = null,
+                                            tint = RoastedWalnut,
+                                            modifier = Modifier.size(15.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // =====================================================================
+        // 7. DEV TEAM CREDITS — ESPRESSO TEAM TERMINATOR SHOWCASE
         // =====================================================================
         item {
             EspressoTeamTerminatorCard()
         }
     }
+
+    if (selectedResource != null) {
+        val resource = selectedResource!!
+        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        ModalBottomSheet(
+            onDismissRequest = { selectedResource = null },
+            sheetState = sheetState,
+            containerColor = PorcelainCanvas
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 20.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Surface(
+                    color = com.example.ui.theme.ToastedCreamTint,
+                    shape = RoundedCornerShape(50),
+                    border = BorderStroke(1.dp, HazelnutBorder)
+                ) {
+                    Text(
+                        text = resource.category.uppercase(),
+                        fontFamily = MonoFontFamily,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = RoastedWalnut,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                    )
+                }
+
+                Text(
+                    text = resource.title,
+                    fontFamily = DisplayFontFamily,
+                    fontSize = 20.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = InkBlack
+                )
+
+                Surface(
+                    color = PureSurface,
+                    shape = RoundedCornerShape(20.dp),
+                    border = BorderStroke(1.dp, HazelnutBorder),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = resource.details,
+                        fontFamily = BodyFontFamily,
+                        fontSize = 13.5.sp,
+                        lineHeight = 21.sp,
+                        color = InkBlack,
+                        modifier = Modifier.padding(16.dp)
+                    )
+                }
+
+                Button(
+                    onClick = {
+                        val prompt = "Tell me more about ${resource.title} at BBSUTSD."
+                        selectedResource = null
+                        if (onAskGeminiPrompt != null) {
+                            onAskGeminiPrompt(prompt)
+                        } else {
+                            viewModel.navigateToScreen(AppScreen.ASK_AI)
+                        }
+                    },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = EspressoObsidian,
+                        contentColor = BrassGold
+                    ),
+                    shape = RoundedCornerShape(50),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(50.dp)
+                ) {
+                    Icon(Icons.Default.AutoAwesome, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = "Ask Gemini Copilot About This",
+                        fontFamily = DisplayFontFamily,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+                Spacer(modifier = Modifier.height(20.dp))
+            }
+        }
+    }
 }
+

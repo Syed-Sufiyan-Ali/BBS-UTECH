@@ -1,11 +1,13 @@
 package com.example.ui.navigation
 
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AdminPanelSettings
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.DirectionsBus
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Map
+import androidx.compose.material.icons.outlined.AdminPanelSettings
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.DirectionsBus
@@ -23,5 +25,7 @@ enum class AppScreen(
     OUTDOOR_MAP("Campus GPS", Icons.Filled.Map, Icons.Outlined.Map, "nav_tab_outdoor"),
     SCHEDULE("Timetable", Icons.Filled.CalendarMonth, Icons.Outlined.CalendarMonth, "nav_tab_schedule"),
     BUSES("Bus Timetables", Icons.Filled.DirectionsBus, Icons.Outlined.DirectionsBus, "nav_tab_buses"),
-    ASK_AI("Gemini", Icons.Filled.AutoAwesome, Icons.Outlined.AutoAwesome, "nav_tab_gemini")
+    ASK_AI("Gemini", Icons.Filled.AutoAwesome, Icons.Outlined.AutoAwesome, "nav_tab_gemini"),
+    ADMIN("Admin", Icons.Filled.AdminPanelSettings, Icons.Outlined.AdminPanelSettings, "nav_tab_admin")
 }
+

@@ -90,6 +90,8 @@ fun ScheduleScreen(
     val savedDept by viewModel.repository.savedDept.collectAsState()
     val savedSemester by viewModel.repository.savedSemester.collectAsState()
     val savedSection by viewModel.repository.savedSection.collectAsState()
+    val appSettings by viewModel.repository.appSettings.collectAsState()
+    val busRoutes by viewModel.repository.busPointRoutes.collectAsState()
 
     val isCurrentSaved = selectedDept == savedDept &&
         selectedSemester == savedSemester &&
@@ -134,7 +136,7 @@ fun ScheduleScreen(
                         color = InkBlack
                     )
                     Text(
-                        text = "BBS-UTECH • Fall 2026 Timetable",
+                        text = "BBS-UTECH • ${appSettings.termLabel}",
                         fontFamily = BodyFontFamily,
                         fontSize = 12.sp,
                         color = SlateGray
@@ -202,7 +204,7 @@ fun ScheduleScreen(
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
-                            text = "Bus 01–05, Hino & Coaster Timetables (7)",
+                            text = "Bus & Coaster Timetables (${busRoutes.size})",
                             fontFamily = DisplayFontFamily,
                             fontSize = 12.5.sp,
                             fontWeight = FontWeight.Bold,
